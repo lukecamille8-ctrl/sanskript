@@ -56,6 +56,33 @@ data class ThemeExperience(
     val hapticProfileId: String = "default"
 )
 
+/**
+ * Keyboard stack dimensions, in dp, and key-unit counts used by keyboard views.
+ *
+ * @property handleStripHeight Handle-strip height.
+ * @property handleWidth Handle pill width.
+ * @property handleThickness Handle pill thickness.
+ * @property rowHeights R1 through R9 heights in dp.
+ * @property rowGaps Gaps between consecutive rows in dp.
+ * @property sidePadding Horizontal stack padding.
+ * @property bottomPadding Space after R9.
+ * @property letterColumns Letter-row width in key units.
+ * @property iconSize Standard icon size.
+ * @property compactIconSize Icon size in compact toolbar rows.
+ */
+data class ThemeKeyboardGeometry(
+    val handleStripHeight: Double = 14.0,
+    val handleWidth: Double = 28.0,
+    val handleThickness: Double = 3.0,
+    val rowHeights: List<Double> = listOf(40.0, 36.0, 40.0, 38.0, 44.0, 44.0, 44.0, 44.0, 30.0),
+    val rowGaps: List<Double> = listOf(0.0, 0.0, 4.0, 5.0, 5.0, 5.0, 5.0, 2.0),
+    val sidePadding: Double = 3.0,
+    val bottomPadding: Double = 4.0,
+    val letterColumns: Int = 10,
+    val iconSize: Double = 24.0,
+    val compactIconSize: Double = 22.0
+)
+
 data class ThemeTokens(
     val id: String = "sanskript.graphite.dark",
     val name: String = "Graphite",
@@ -69,5 +96,6 @@ data class ThemeTokens(
     val typography: ThemeTypography = ThemeTypography(),
     val spanel: ThemeSPanel = ThemeSPanel(),
     val effects: ThemeEffects = ThemeEffects(),
-    val experience: ThemeExperience = ThemeExperience()
+    val experience: ThemeExperience = ThemeExperience(),
+    val keyboardGeometry: ThemeKeyboardGeometry = ThemeKeyboardGeometry()
 )

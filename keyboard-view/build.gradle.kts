@@ -18,5 +18,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":keyboard-layouts"))
+    implementation(project(":theme"))
     testImplementation(libs.junit)
 }

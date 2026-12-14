@@ -1,0 +1,378 @@
+package app.sanskript.keyboardview
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.util.TypedValue
+import android.view.View
+import app.sanskript.keyboardlayouts.KeyboardLayout
+import app.sanskript.keyboardlayouts.LayoutKey
+import app.sanskript.theme.ColorUtils
+import app.sanskript.theme.ThemeTokens
+import kotlin.math.roundToInt
+
+/** Vertical keyboard presets specified by the keyboard UI contract. */
+enum class KeyboardPreset {
+    COMFORT,
+    BALANCED,
+    MINIMAL,
+    FOCUS
+}
+
+/**
+ * Measured keyboard stack dimensions in density-independent pixels.
+ *
+ * @property stackHeightDp Total height for the selected preset.
+ * @property letterKeyWidthDp Letter-key width after padding and gaps.
+ * @property rowTopsDp Top positions for each of the nine rows.
+ * @property visibleRows Row indexes visible in the selected preset.
+ */
+data class KeyboardStackMeasurement(
+    val stackHeightDp: Double,
+    val letterKeyWidthDp: Double,
+    val rowTopsDp: List<Double>,
+    val visibleRows: List<Int>
+)
+
+/** Pure geometry calculations shared by measurement and its JVM tests. */
+object KeyboardStackGeometry {
+    /** Measures the 9-row stack for a width and preset using theme geometry tokens. */
+    fun measure(widthDp: Double, preset: KeyboardPreset, tokens: ThemeTokens): KeyboardStackMeasurement {
+        require(widthDp.isFinite() && widthDp > 0.0) { "widthDp must be finite and positive" }
+        val geometry = tokens.keyboardGeometry
+        require(geometry.rowHeights.size == ROW_COUNT && geometry.rowGaps.size == ROW_COUNT - 1) {
+            "Theme geometry must define nine row heights and eight row gaps"
+        }
+        require(geometry.rowHeights.all { it.isFinite() && it >= 0.0 }) {
+            "Theme row heights must be finite and non-negative"
+        }
+        require(geometry.rowGaps.all { it.isFinite() && it >= 0.0 }) {
+            "Theme row gaps must be finite and non-negative"
+        }
+        require(tokens.shape.keySpacing.isFinite() && tokens.shape.keySpacing >= 0.0) {
+            "Theme key spacing must be finite and non-negative"
+        }
+
+        val hiddenRows = when (preset) {
+            KeyboardPreset.COMFORT -> emptySet()
+            KeyboardPreset.BALANCED -> setOf(1)
+            KeyboardPreset.MINIMAL -> setOf(0, 1)
+            KeyboardPreset.FOCUS -> setOf(0, 1, 2)
+        }
+        var stackHeight = geometry.handleStripHeight + geometry.bottomPadding
+        geometry.rowHeights.forEachIndexed { index, height ->
+            if (index !in hiddenRows) stackHeight += height
+            if (index < geometry.rowGaps.size) stackHeight += geometry.rowGaps[index]
+        }
+
+        val keyWidth = (
+            widthDp - 2.0 * geometry.sidePadding -
+                (geometry.letterColumns - 1) * tokens.shape.keySpacing
+            ) / geometry.letterColumns
+        require(keyWidth > 0.0) { "widthDp is too small for keyboard padding and key gaps" }
+        val rowTops = ArrayList<Double>(ROW_COUNT)
+        var top = geometry.handleStripHeight
+        geometry.rowHeights.forEachIndexed { index, height ->
+            rowTops.add(top)
+            if (index !in hiddenRows) top += height
+            if (index < geometry.rowGaps.size) top += geometry.rowGaps[index]
+        }
+        return KeyboardStackMeasurement(
+            stackHeightDp = stackHeight,
+            letterKeyWidthDp = keyWidth,
+            rowTopsDp = rowTops,
+            visibleRows = (0 until ROW_COUNT).filterNot(hiddenRows::contains)
+        )
+    }
+
+    private const val ROW_COUNT = 9
+}
+
+/**
+ * Draws the nine keyboard rows using theme tokens and parsed letter geometry.
+ *
+ * @param context Android view context.
+ * @param tokens Active theme tokens for colors, sizes, and typography.
+ * @param layout Parsed layout from the `:keyboard-layouts` module.
+ * @param preset Visible-row preset.
+ */
+class KeyboardView(
+    context: Context,
+    private val tokens: ThemeTokens,
+    private val layout: KeyboardLayout,
+    private var preset: KeyboardPreset = KeyboardPreset.COMFORT
+) : View(context) {
+    private val toolbarGlyphs = listOf("☰", "▣", "✦", "◎", "♩")
+    private val editorialGlyphs = listOf("↶", "↷", "⛶", "✂", "⧉", "▣", "Aa", "⌕", "B", "I", "›")
+    private val numberLabels = (1..10).map { if (it == 10) "0" else it.toString() }
+    private val bottomLabels = listOf("123", "☺", ",", "", ".", "↵")
+    private val bottomWeights = listOf(1.4f, 1.2f, 1f, 3.8f, 1f, 1.6f)
+    private val bottomWeightTotal = bottomWeights.sum()
+    private val density = resources.displayMetrics.density
+    private val geometry = tokens.keyboardGeometry
+    private val keyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val keyColor = ColorUtils.toArgbInt(tokens.colors.keyBackground)
+    private val functionColor = ColorUtils.toArgbInt(tokens.colors.functionKeyBackground)
+    private val keyboardColor = ColorUtils.toArgbInt(tokens.colors.keyboardBackground)
+    private val toolbarColor = ColorUtils.toArgbInt(tokens.colors.toolbarBackground)
+    private val suggestionColor = ColorUtils.toArgbInt(tokens.colors.suggestionBackground)
+    private val keyTextColor = ColorUtils.toArgbInt(tokens.colors.keyText)
+    private val iconColor = ColorUtils.toArgbInt(tokens.colors.toolbarIcon)
+    private val secondaryTextColor = ColorUtils.toArgbInt(tokens.colors.keySecondaryText)
+    private val keyRadiusPx = (tokens.shape.keyRadius * density).toFloat()
+    private var measurement = KeyboardStackGeometry.measure(
+        (resources.displayMetrics.widthPixels / density).toDouble(),
+        preset,
+        tokens
+    )
+
+    init {
+        require(layout.rows.size >= 3) { "Keyboard layout must provide three letter rows" }
+    }
+
+    /** Changes the visible-row preset and remeasures the stack. */
+    fun setPreset(value: KeyboardPreset) {
+        if (preset == value) return
+        preset = value
+        requestLayout()
+        invalidate()
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val widthPx = resolveSize(resources.displayMetrics.widthPixels, widthMeasureSpec)
+        measurement = KeyboardStackGeometry.measure((widthPx / density).toDouble(), preset, tokens)
+        val heightPx = (measurement.stackHeightDp * density).roundToInt()
+        setMeasuredDimension(widthPx, resolveSize(heightPx, heightMeasureSpec))
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        canvas.drawColor(keyboardColor)
+        drawHandle(canvas)
+        var visibleIndex = 0
+        while (visibleIndex < measurement.visibleRows.size) {
+            val rowIndex = measurement.visibleRows[visibleIndex]
+            val top = measurement.rowTopsDp[rowIndex].toFloat() * density
+            val height = (geometry.rowHeights[rowIndex] * density).toFloat()
+            drawRow(canvas, rowIndex, top, height)
+            visibleIndex++
+        }
+    }
+
+    private fun drawHandle(canvas: Canvas) {
+        val centerY = (geometry.handleStripHeight * density / 2.0).toFloat()
+        val handleWidth = (geometry.handleWidth * density).toFloat()
+        val handleHeight = (geometry.handleThickness * density).toFloat()
+        keyPaint.color = secondaryTextColor
+        canvas.drawRoundRect(
+            width / 2f - handleWidth / 2f,
+            centerY - handleHeight / 2f,
+            width / 2f + handleWidth / 2f,
+            centerY + handleHeight / 2f,
+            keyRadiusPx,
+            keyRadiusPx,
+            keyPaint
+        )
+    }
+
+    private fun drawRow(canvas: Canvas, index: Int, top: Float, height: Float) {
+        when (index) {
+            0 -> drawGlyphRow(canvas, top, height, toolbarGlyphs, toolbarColor, true)
+            1 -> drawGlyphRow(
+                canvas,
+                top,
+                height,
+                editorialGlyphs,
+                toolbarColor,
+                true
+            )
+            2 -> drawSuggestionRow(canvas, top, height)
+            3 -> drawKeyRow(canvas, top, height, numberLabels)
+            4 -> drawLayoutRow(canvas, top, height, layout.rows[0])
+            5 -> drawLayoutRow(canvas, top, height, layout.rows[1])
+            6 -> drawShiftLetterRow(canvas, top, height, layout.rows[2])
+            7 -> drawBottomRow(canvas, top, height)
+            8 -> drawArrowRow(canvas, top, height)
+        }
+    }
+
+    private fun drawGlyphRow(
+        canvas: Canvas,
+        top: Float,
+        height: Float,
+        glyphs: List<String>,
+        background: Int,
+        compact: Boolean
+    ) {
+        drawRowBackground(canvas, top, height, background)
+        val side = (geometry.sidePadding * density).toFloat()
+        val slotWidth = (width - 2f * side) / glyphs.size
+        textPaint.color = iconColor
+        textPaint.textSize = (
+            if (compact) geometry.compactIconSize else geometry.iconSize
+            ).toFloat() * density
+        glyphs.forEachIndexed { index, glyph ->
+            drawCenteredText(canvas, glyph, side + (index + 0.5f) * slotWidth, top, height)
+        }
+    }
+
+    private fun drawSuggestionRow(canvas: Canvas, top: Float, height: Float) {
+        drawRowBackground(canvas, top, height, suggestionColor)
+        val side = (geometry.sidePadding * density).toFloat()
+        val gap = (tokens.shape.keySpacing * density).toFloat()
+        val slotWidth = (width - 2f * side - 2f * gap) / 3f
+        for (index in 0 until 3) {
+            val centerX = side + index * (slotWidth + gap) + slotWidth / 2f
+            keyPaint.color = keyColor
+            canvas.drawRoundRect(
+                centerX - slotWidth * 0.4f,
+                top + height * 0.2f,
+                centerX + slotWidth * 0.4f,
+                top + height * 0.8f,
+                keyRadiusPx,
+                keyRadiusPx,
+                keyPaint
+            )
+        }
+    }
+
+    private fun drawKeyRow(canvas: Canvas, top: Float, height: Float, labels: List<String>) {
+        val side = (geometry.sidePadding * density).toFloat()
+        val gap = (tokens.shape.keySpacing * density).toFloat()
+        val unitWidth = (measurement.letterKeyWidthDp * density).toFloat()
+        labels.forEachIndexed { index, label ->
+            drawKey(
+                canvas,
+                side + index * (unitWidth + gap),
+                top,
+                unitWidth,
+                height,
+                label
+            )
+        }
+    }
+
+    private fun drawLayoutRow(
+        canvas: Canvas,
+        top: Float,
+        height: Float,
+        keys: List<LayoutKey>
+    ) {
+        val side = (geometry.sidePadding * density).toFloat()
+        val gap = (tokens.shape.keySpacing * density).toFloat()
+        val unitWidth = (measurement.letterKeyWidthDp * density).toFloat()
+        keys.forEachIndexed { index, key ->
+            val left = side + key.x.toFloat() * unitWidth + index * gap
+            drawKey(canvas, left, top, key.width.toFloat() * unitWidth, height, key.label)
+        }
+    }
+
+    private fun drawShiftLetterRow(canvas: Canvas, top: Float, height: Float, keys: List<LayoutKey>) {
+        val side = (geometry.sidePadding * density).toFloat()
+        val gap = (tokens.shape.keySpacing * density).toFloat()
+        val unitWidth = (
+            (width / density - 2.0 * geometry.sidePadding - 8.0 * tokens.shape.keySpacing) /
+                geometry.letterColumns * density
+            ).toFloat()
+        drawKey(canvas, side, top, 1.5f * unitWidth, height, "⇧", true, geometry.iconSize)
+        keys.forEachIndexed { index, key ->
+            val left = side + key.x.toFloat() * unitWidth + (index + 1) * gap
+            drawKey(canvas, left, top, key.width.toFloat() * unitWidth, height, key.label)
+        }
+        drawKey(
+            canvas,
+            side + 8.5f * unitWidth + (keys.size + 1) * gap,
+            top,
+            1.5f * unitWidth,
+            height,
+            "⌫",
+            true,
+            geometry.iconSize
+        )
+    }
+
+    private fun drawBottomRow(canvas: Canvas, top: Float, height: Float) {
+        val gap = (tokens.shape.keySpacing * density).toFloat()
+        val side = (geometry.sidePadding * density).toFloat()
+        val unitWidth = (width - 2f * side - (bottomLabels.size - 1) * gap) / bottomWeightTotal
+        var left = side
+        bottomLabels.forEachIndexed { index, label ->
+            val keyWidth = bottomWeights[index] * unitWidth
+            drawKey(
+                canvas,
+                left,
+                top,
+                keyWidth,
+                height,
+                label,
+                index == 0 || index == 1 || index == 5,
+                if (index == 1 || index == 5) geometry.iconSize else tokens.typography.keyTextSize
+            )
+            left += keyWidth + gap
+        }
+    }
+
+    private fun drawArrowRow(canvas: Canvas, top: Float, height: Float) {
+        val side = (geometry.sidePadding * density).toFloat()
+        val unitWidth = (
+            (width / density - 2.0 * geometry.sidePadding) / geometry.letterColumns * density
+            ).toFloat()
+        drawKey(canvas, side, top, 1.6f * unitWidth, height, "◀", true, geometry.iconSize)
+        drawKey(
+            canvas,
+            side + 8.4f * unitWidth,
+            top,
+            1.6f * unitWidth,
+            height,
+            "▶",
+            true,
+            geometry.iconSize
+        )
+    }
+
+    private fun drawKey(
+        canvas: Canvas,
+        left: Float,
+        top: Float,
+        keyWidth: Float,
+        keyHeight: Float,
+        label: String,
+        function: Boolean = false,
+        labelTextSizeSp: Double = tokens.typography.keyTextSize
+    ) {
+        keyPaint.color = if (function) functionColor else keyColor
+        canvas.drawRoundRect(
+            left,
+            top,
+            left + keyWidth,
+            top + keyHeight,
+            keyRadiusPx,
+            keyRadiusPx,
+            keyPaint
+        )
+        if (label.isNotEmpty()) {
+            textPaint.color = keyTextColor
+            textPaint.textSize = TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_SP,
+                labelTextSizeSp.toFloat(),
+                resources.displayMetrics
+            )
+            drawCenteredText(canvas, label, left + keyWidth / 2f, top, keyHeight)
+        }
+    }
+
+    private fun drawRowBackground(canvas: Canvas, top: Float, height: Float, color: Int) {
+        keyPaint.color = color
+        canvas.drawRect(0f, top, width.toFloat(), top + height, keyPaint)
+    }
+
+    private fun drawCenteredText(canvas: Canvas, text: String, centerX: Float, top: Float, height: Float) {
+        canvas.drawText(
+            text,
+            centerX,
+            top + (height - textPaint.ascent() - textPaint.descent()) / 2f,
+            textPaint
+        )
+    }
+}

@@ -1,6 +1,6 @@
 # SANSKRIPT™ Progress Log
 
-- **Current Stage**: 2 (Frame — Slices 1–2 implemented; Slice 1 runtime verification pending)
+- **Current Stage**: 2 (Frame — Slices 1–3 implemented; Slice 1 runtime verification and app-view integration pending)
 - **Completed Items**:
   - Stage 0: Site survey, PROGRESS.md, HUMAN_BLOCKERS.md, verify_pack.py
   - Stage 1: Multi-module Gradle skeleton (20 subprojects)
@@ -18,8 +18,10 @@
 - **Slice 1 tests**: Existing JVM suite, debug lint, and debug assembly were run; no focused unit test was added for framework inset/touch behavior, which remains a device/emulator check.
 - **Stage 2 Slice 2**: Added the QWERTY letter-row asset, JSON parser with required-field/geometry validation, key-unit-to-pixel conversion, and adjacency sets computed from key rectangles (`K04`, `UI01`). Three focused JVM tests cover the asset, computed neighbors, scaling, duplicate IDs, and invalid dimensions.
 - **Slice 2 validation**: `:keyboard-layouts:testDebugUnitTest` passed; `python tools\verify_project.py` reported `SUMMARY: PASS | tests=18, registry_features=490, violations=0`. `:keyboard-layouts:lintDebug`, `:app:lintDebug`, `:app:testDebugUnitTest`, and `:app:assembleDebug` succeeded. Gradle emitted a non-fatal native-library strip warning for `libandroidx.graphics.path.so`.
+- **Stage 2 Slice 3**: Added the `:keyboard-view` custom `View` renderer for R1–R9. It accepts a parsed `KeyboardLayout`, draws letter rows from its geometry, and reads all colors, dimensions, and typography from `ThemeTokens`. Added theme keyboard geometry tokens and three pure-JVM measurement tests for the four presets and 411dp/360dp key widths. The `SanskriptIME` service still uses the Slice 1 spike until asset loading and app wiring are completed.
+- **Slice 3 validation**: `.\gradlew.bat :keyboard-view:testDebugUnitTest :keyboard-view:lintDebug :app:lintDebug :app:assembleDebug` completed with `BUILD SUCCESSFUL`; `python tools\verify_project.py` reported `SUMMARY: PASS | tests=21, registry_features=490, violations=0`. Runtime rendering and API 26/34/latest device checks are not run; H-13 remains open.
 - **Platform limitations**: Android reference API exposes the required `InputMethodService.Insets` fields and `TOUCHABLE_INSETS_REGION`; no API-level limitation was identified by documentation review. Runtime passthrough/resize and OEM behavior remain unverified; if an OEM fails, use the Stage 2 fallback in `docs/03_ARCHITECTURE.md §2` and mark SP01 `limited` with evidence.
-- **Registry status**: SP01 `in_progress` pending runtime verification; K04/UI01 `in_progress` pending keyboard-view integration; registry feature count remains 490.
-- **Next Steps**: 1) Integrate QWERTY geometry in the custom keyboard view (Slice 3). 2) Add `InputTarget` abstraction and the 10,000-character soak test (Slice 4). 3) Implement back hierarchy, IME switch, nav-bar color, and default theme (Slice 5); run the Slice 1 device checklist when emulators/devices are available.
-- **Handoff**: Stage 2 work paused after Slice 2 because SP01 runtime behavior cannot be verified without a device; see [HANDOFF.md](./HANDOFF.md).
+- **Registry status**: SP01 `in_progress` pending runtime verification; K01, K03–K06, and UI01 `in_progress` pending active service integration and visual/device checks; registry feature count remains 490.
+- **Next Steps**: 1) Load QWERTY JSON off the main thread and connect `:keyboard-view` to `SanskriptIME`. 2) Add `InputTarget` abstraction and the 10,000-character soak test. 3) Implement Back hierarchy, IME switch, nav-bar color, and default theme; run the Slice 1 device checklist when devices are available.
+- **Human blocker**: H-13 remains open for Slice 1 runtime/device verification and blocks the Stage 2 gate.
 - **Open Blockers**: Human setup actions (`H-1` through `H-20`, `AUTH-H-1` through `AUTH-H-10` in `HUMAN_BLOCKERS.md`)
