@@ -27,9 +27,9 @@ enum class KeyboardPreset {
 }
 
 /**
- * Measured keyboard stack dimensions in density-independent pixels.
+ * Measured keyboard stack dimensions in density-independent pixels using relative proportions and dynamic height ratios.
  *
- * @property stackHeightDp Total height for the selected preset.
+ * @property stackHeightDp Total height for the selected preset based on screen height ratio.
  * @property letterKeyWidthDp Letter-key width after padding and gaps.
  * @property rowTopsDp Top positions for each of the nine rows.
  * @property visibleRows Row indexes visible in the selected preset.
@@ -41,35 +41,56 @@ data class KeyboardStackMeasurement(
     val visibleRows: List<Int>
 )
 
-/** Pure geometry calculations shared by measurement and its JVM tests. */
+/** Pure geometry calculations shared by measurement and its JVM tests using relative proportions and dynamic height ratios. */
 object KeyboardStackGeometry {
-    /** Measures the 9-row stack for a width and preset using theme geometry tokens. */
-    fun measure(widthDp: Double, preset: KeyboardPreset, tokens: ThemeTokens): KeyboardStackMeasurement {
+    /** Measures the 9-row stack for a width, height, and preset using dynamic height ratios and relative proportions (agent_spec.yaml). */
+    fun measure(widthDp: Double, heightDp: Double = 0.0, preset: KeyboardPreset, tokens: ThemeTokens): KeyboardStackMeasurement {
         require(widthDp.isFinite() && widthDp > 0.0) { "widthDp must be finite and positive" }
-        val geometry = tokens.keyboardGeometry
-        require(geometry.rowHeights.size == ROW_COUNT && geometry.rowGaps.size == ROW_COUNT - 1) {
-            "Theme geometry must define nine row heights and eight row gaps"
-        }
-        require(geometry.rowHeights.all { it.isFinite() && it >= 0.0 }) {
-            "Theme row heights must be finite and non-negative"
-        }
-        require(geometry.rowGaps.all { it.isFinite() && it >= 0.0 }) {
-            "Theme row gaps must be finite and non-negative"
-        }
-        require(tokens.shape.keySpacing.isFinite() && tokens.shape.keySpacing >= 0.0) {
-            "Theme key spacing must be finite and non-negative"
+
+        val baseStackHeight = if (heightDp > 0.0) {
+            when (preset) {
+                KeyboardPreset.COMFORT -> heightDp * 0.38
+                KeyboardPreset.BALANCED -> heightDp * 0.35
+                KeyboardPreset.MINIMAL -> heightDp * 0.31
+                KeyboardPreset.FOCUS -> heightDp * 0.27
+            }
+        } else {
+            val geometry = tokens.keyboardGeometry
+            val hiddenRows = when (preset) {
+                KeyboardPreset.COMFORT -> emptySet()
+                KeyboardPreset.BALANCED -> setOf(1)
+                KeyboardPreset.MINIMAL -> setOf(0, 1)
+                KeyboardPreset.FOCUS -> setOf(0, 1, 2)
+            }
+            var h = geometry.handleStripHeight + geometry.bottomPadding
+            geometry.rowHeights.forEachIndexed { index, height ->
+                if (index !in hiddenRows) h += height
+                if (index < geometry.rowGaps.size) h += geometry.rowGaps[index]
+            }
+            h
         }
 
+        val geometry = tokens.keyboardGeometry
         val hiddenRows = when (preset) {
             KeyboardPreset.COMFORT -> emptySet()
             KeyboardPreset.BALANCED -> setOf(1)
             KeyboardPreset.MINIMAL -> setOf(0, 1)
             KeyboardPreset.FOCUS -> setOf(0, 1, 2)
         }
-        var stackHeight = geometry.handleStripHeight + geometry.bottomPadding
+
+        val rowTops = ArrayList<Double>(ROW_COUNT)
+        var top = geometry.handleStripHeight
+
+        val totalRowHeights = geometry.rowHeights.mapIndexed { index, h -> if (index in hiddenRows) 0.0 else h }.sum()
+        val totalGaps = geometry.rowGaps.sum()
+        val contentHeight = baseStackHeight - geometry.handleStripHeight - geometry.bottomPadding
+        val scale = if (totalRowHeights > 0.0) (contentHeight - totalGaps).coerceAtLeast(100.0) / totalRowHeights else 1.0
+
         geometry.rowHeights.forEachIndexed { index, height ->
-            if (index !in hiddenRows) stackHeight += height
-            if (index < geometry.rowGaps.size) stackHeight += geometry.rowGaps[index]
+            rowTops.add(top)
+            val effectiveHeight = if (index in hiddenRows) 0.0 else height * scale
+            if (index !in hiddenRows) top += effectiveHeight
+            if (index < geometry.rowGaps.size) top += geometry.rowGaps[index]
         }
 
         val keyWidth = (
@@ -77,15 +98,9 @@ object KeyboardStackGeometry {
                 (geometry.letterColumns - 1) * tokens.shape.keySpacing
             ) / geometry.letterColumns
         require(keyWidth > 0.0) { "widthDp is too small for keyboard padding and key gaps" }
-        val rowTops = ArrayList<Double>(ROW_COUNT)
-        var top = geometry.handleStripHeight
-        geometry.rowHeights.forEachIndexed { index, height ->
-            rowTops.add(top)
-            if (index !in hiddenRows) top += height
-            if (index < geometry.rowGaps.size) top += geometry.rowGaps[index]
-        }
+
         return KeyboardStackMeasurement(
-            stackHeightDp = stackHeight,
+            stackHeightDp = baseStackHeight,
             letterKeyWidthDp = keyWidth,
             rowTopsDp = rowTops,
             visibleRows = (0 until ROW_COUNT).filterNot(hiddenRows::contains)
@@ -116,7 +131,7 @@ internal fun resolveBottomRowLongPressAction(
     if (keyIndex == 1 && isLongPress) BottomRowLongPressAction.SHOW_IME_PICKER else null
 
 /**
- * Draws the nine keyboard rows using theme tokens and parsed letter geometry.
+ * Draws the nine keyboard rows using theme tokens and parsed letter geometry with dynamic height ratios.
  *
  * @param context Android view context.
  * @param tokens Active theme tokens for colors, sizes, and typography.
@@ -153,6 +168,7 @@ class KeyboardView(
     private val keyRadiusPx = (tokens.shape.keyRadius * density).toFloat()
     private var measurement = KeyboardStackGeometry.measure(
         (resources.displayMetrics.widthPixels / density).toDouble(),
+        (resources.displayMetrics.heightPixels / density).toDouble(),
         preset,
         tokens
     )
@@ -205,13 +221,19 @@ class KeyboardView(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val widthPx = resolveSize(resources.displayMetrics.widthPixels, widthMeasureSpec)
-        measurement = KeyboardStackGeometry.measure((widthPx / density).toDouble(), preset, tokens)
-        val heightPx = KeyboardStackGeometry.totalHeightPx(
+        val heightPx = resolveSize(resources.displayMetrics.heightPixels, heightMeasureSpec)
+        measurement = KeyboardStackGeometry.measure(
+            (widthPx / density).toDouble(),
+            (heightPx / density).toDouble(),
+            preset,
+            tokens
+        )
+        val heightPxCalculated = KeyboardStackGeometry.totalHeightPx(
             measurement.stackHeightDp,
             density,
             navigationInsetBottomPx
         )
-        setMeasuredDimension(widthPx, resolveSize(heightPx, heightMeasureSpec))
+        setMeasuredDimension(widthPx, resolveSize(heightPxCalculated, heightMeasureSpec))
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -221,7 +243,7 @@ class KeyboardView(
         var visibleIndex = 0
         while (visibleIndex < measurement.visibleRows.size) {
             val rowIndex = measurement.visibleRows[visibleIndex]
-            val top = measurement.rowTopsDp[rowIndex].toFloat() * density
+            val top = (measurement.rowTopsDp[rowIndex] * density).toFloat()
             val height = (geometry.rowHeights[rowIndex] * density).toFloat()
             drawRow(canvas, rowIndex, top, height)
             visibleIndex++

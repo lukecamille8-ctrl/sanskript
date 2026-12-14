@@ -20,21 +20,27 @@ class KeyboardStackGeometryTest {
         )
 
         for ((preset, expectedHeight) in expected) {
-            val result = KeyboardStackGeometry.measure(widthDp = 411.0, preset = preset, tokens = tokens)
+            val result = KeyboardStackGeometry.measure(widthDp = 411.0, heightDp = 0.0, preset = preset, tokens = tokens)
             assertEquals("$preset stack height", expectedHeight, result.stackHeightDp, 0.001)
         }
     }
 
     @Test
+    fun dynamicHeightRatioScalingScalesProportionally() {
+        val result = KeyboardStackGeometry.measure(widthDp = 411.0, heightDp = 914.0, preset = KeyboardPreset.COMFORT, tokens = tokens)
+        assertEquals(914.0 * 0.38, result.stackHeightDp, 0.001)
+    }
+
+    @Test
     fun tenLetterKeysMeasureThirtySixPointNineDpAtFourElevenWidth() {
-        val result = KeyboardStackGeometry.measure(411.0, KeyboardPreset.COMFORT, tokens)
+        val result = KeyboardStackGeometry.measure(widthDp = 411.0, heightDp = 0.0, preset = KeyboardPreset.COMFORT, tokens = tokens)
 
         assertEquals(36.9, result.letterKeyWidthDp, 0.5)
     }
 
     @Test
     fun tenLetterKeysMeasureThirtyOnePointEightDpAtThreeSixtyWidth() {
-        val result = KeyboardStackGeometry.measure(360.0, KeyboardPreset.COMFORT, tokens)
+        val result = KeyboardStackGeometry.measure(widthDp = 360.0, heightDp = 0.0, preset = KeyboardPreset.COMFORT, tokens = tokens)
 
         assertEquals(31.8, result.letterKeyWidthDp, 0.5)
     }
