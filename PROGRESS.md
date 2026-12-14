@@ -1,6 +1,6 @@
 # SANSKRIPT™ Progress Log
 
-- **Current Stage**: 2 (Frame — Slice 1 implementation; runtime verification pending)
+- **Current Stage**: 2 (Frame — Slices 1–2 implemented; Slice 1 runtime verification pending)
 - **Completed Items**:
   - Stage 0: Site survey, PROGRESS.md, HUMAN_BLOCKERS.md, verify_pack.py
   - Stage 1: Multi-module Gradle skeleton (20 subprojects)
@@ -16,7 +16,9 @@
   4. Tap the test field in the visible area above/outside the panel; confirm host focus/caret changes without the IME intercepting the tap.
   5. Tap within the panel and key rows; confirm those regions are consumed by the IME. Repeat with gesture and three-button navigation and record device/OEM results.
 - **Slice 1 tests**: Existing JVM suite, debug lint, and debug assembly were run; no focused unit test was added for framework inset/touch behavior, which remains a device/emulator check.
+- **Stage 2 Slice 2**: Added the QWERTY letter-row asset, JSON parser with required-field/geometry validation, key-unit-to-pixel conversion, and adjacency sets computed from key rectangles (`K04`, `UI01`). Three focused JVM tests cover the asset, computed neighbors, scaling, duplicate IDs, and invalid dimensions.
+- **Slice 2 validation**: `:keyboard-layouts:testDebugUnitTest` passed; `python tools\verify_project.py` reported `SUMMARY: PASS | tests=18, registry_features=490, violations=0`. `:keyboard-layouts:lintDebug`, `:app:lintDebug`, `:app:testDebugUnitTest`, and `:app:assembleDebug` succeeded. Gradle emitted a non-fatal native-library strip warning for `libandroidx.graphics.path.so`.
 - **Platform limitations**: Android reference API exposes the required `InputMethodService.Insets` fields and `TOUCHABLE_INSETS_REGION`; no API-level limitation was identified by documentation review. Runtime passthrough/resize and OEM behavior remain unverified; if an OEM fails, use the Stage 2 fallback in `docs/03_ARCHITECTURE.md §2` and mark SP01 `limited` with evidence.
-- **Registry status**: SP01 `in_progress` pending runtime verification; registry feature count remains 490.
-- **Next Steps**: 1) Run the Slice 1 checklist on API 26, 34, latest, and physical OEM devices. 2) Implement Slice 2 (QWERTY layout JSON/parser/geometry tests). 3) Implement Slice 3 (custom `KeyboardView` geometry and theme-token rendering).
+- **Registry status**: SP01 `in_progress` pending runtime verification; K04/UI01 `in_progress` pending keyboard-view integration; registry feature count remains 490.
+- **Next Steps**: 1) Integrate QWERTY geometry in the custom keyboard view (Slice 3). 2) Add `InputTarget` abstraction and the 10,000-character soak test (Slice 4). 3) Implement back hierarchy, IME switch, nav-bar color, and default theme (Slice 5); run the Slice 1 device checklist when emulators/devices are available.
 - **Open Blockers**: Human setup actions (`H-1` through `H-20`, `AUTH-H-1` through `AUTH-H-10` in `HUMAN_BLOCKERS.md`)
