@@ -1,3 +1,11 @@
 <resources>
     <string name="app_name">Sanskript</string>
+    <string name="tagline">Every script. Still yours.</string>
+    <string name="status_disabled">Sanskript is not enabled in your keyboard settings.</string>
+    <string name="status_enabled_not_selected">Sanskript is enabled, but not currently selected.</string>
+    <string name="status_ready">Sanskript is active and ready.</string>
+    <string name="action_enable_settings">Enable in Settings</string>
+    <string name="action_choose_keyboard">Choose Keyboard</string>
+    <string name="test_field_hint">Tap here to test Sanskript keyboard…</string>
+    <string name="test_area_title">Test Typing Area</string>
 </resources>
