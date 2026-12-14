@@ -8,6 +8,7 @@ import android.os.Looper
 import android.util.Log
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import app.sanskript.ime.InputConnectionTarget
 import app.sanskript.keyboardlayouts.KeyboardLayout
 import app.sanskript.keyboardlayouts.KeyboardLayoutParser
@@ -138,7 +139,15 @@ class SanskriptIME : InputMethodService() {
         legacyKeyboardView = null
         val tokens = ThemeTokens.paper()
         applyNavigationBarColor(tokens)
-        return RendererKeyboardView(this, tokens, layout, target)
+        return RendererKeyboardView(
+            this,
+            tokens,
+            layout,
+            target,
+            onShowImePicker = {
+                getSystemService(InputMethodManager::class.java).showInputMethodPicker()
+            }
+        )
             .also { rendererKeyboardView = it }
     }
 

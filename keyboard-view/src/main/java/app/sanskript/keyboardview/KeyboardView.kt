@@ -4,9 +4,12 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.util.TypedValue
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.WindowInsets
 import app.sanskript.ime.InputTarget
 import app.sanskript.keyboardlayouts.KeyboardLayout
@@ -102,12 +105,23 @@ object KeyboardStackGeometry {
     private const val ROW_COUNT = 9
 }
 
+internal enum class BottomRowLongPressAction {
+    SHOW_IME_PICKER
+}
+
+internal fun resolveBottomRowLongPressAction(
+    keyIndex: Int,
+    isLongPress: Boolean
+): BottomRowLongPressAction? =
+    if (keyIndex == 1 && isLongPress) BottomRowLongPressAction.SHOW_IME_PICKER else null
+
 /**
  * Draws the nine keyboard rows using theme tokens and parsed letter geometry.
  *
  * @param context Android view context.
  * @param tokens Active theme tokens for colors, sizes, and typography.
  * @param layout Parsed layout from the `:keyboard-layouts` module.
+ * @param onShowImePicker Opens the system input-method picker.
  * @param preset Visible-row preset.
  */
 class KeyboardView(
@@ -115,6 +129,7 @@ class KeyboardView(
     private val tokens: ThemeTokens,
     private val layout: KeyboardLayout,
     private val inputTarget: InputTarget,
+    private val onShowImePicker: () -> Unit,
     private var preset: KeyboardPreset = KeyboardPreset.COMFORT
 ) : View(context) {
     private val toolbarGlyphs = listOf("☰", "▣", "✦", "◎", "♩")
@@ -143,6 +158,16 @@ class KeyboardView(
     )
     private var touchDownRow = -1
     private var navigationInsetBottomPx = 0
+    private val touchHandler = Handler(Looper.getMainLooper())
+    private var pressedBottomKeyIndex = -1
+    private var imePickerLongPressTriggered = false
+    private val imePickerLongPress = Runnable {
+        val action = resolveBottomRowLongPressAction(pressedBottomKeyIndex, isLongPress = true)
+        if (touchDownRow == 7 && action == BottomRowLongPressAction.SHOW_IME_PICKER) {
+            imePickerLongPressTriggered = true
+            onShowImePicker()
+        }
+    }
 
     /** Top inset of the key rows, below the toolbar and suggestion rows, in pixels. */
     val keyboardRowsTopInsetPx: Int
@@ -203,22 +228,55 @@ class KeyboardView(
         }
     }
 
+    override fun onDetachedFromWindow() {
+        touchHandler.removeCallbacks(imePickerLongPress)
+        super.onDetachedFromWindow()
+    }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 touchDownRow = rowAtY(event.y)
+                pressedBottomKeyIndex = if (touchDownRow == 7) bottomRowIndexAt(event.x) else -1
+                imePickerLongPressTriggered = false
+                if (resolveBottomRowLongPressAction(
+                        pressedBottomKeyIndex,
+                        isLongPress = true
+                    ) != null
+                ) {
+                    touchHandler.postDelayed(
+                        imePickerLongPress,
+                        ViewConfiguration.getLongPressTimeout().toLong()
+                    )
+                }
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (touchDownRow == 7 &&
+                    (rowAtY(event.y) != 7 || bottomRowIndexAt(event.x) != pressedBottomKeyIndex)
+                ) {
+                    touchHandler.removeCallbacks(imePickerLongPress)
+                }
                 return true
             }
             MotionEvent.ACTION_UP -> {
-                if (touchDownRow >= 0 && touchDownRow == rowAtY(event.y)) {
+                touchHandler.removeCallbacks(imePickerLongPress)
+                if (!imePickerLongPressTriggered &&
+                    touchDownRow >= 0 &&
+                    touchDownRow == rowAtY(event.y)
+                ) {
                     dispatchInputAt(event.x, event.y)
                     performClick()
                 }
                 touchDownRow = -1
+                pressedBottomKeyIndex = -1
                 return true
             }
             MotionEvent.ACTION_CANCEL -> {
+                touchHandler.removeCallbacks(imePickerLongPress)
                 touchDownRow = -1
+                pressedBottomKeyIndex = -1
+                imePickerLongPressTriggered = false
                 return true
             }
         }
@@ -292,6 +350,15 @@ class KeyboardView(
     }
 
     private fun dispatchBottomRow(x: Float) {
+        when (bottomRowIndexAt(x)) {
+            2 -> inputTarget.sendText(",")
+            3 -> inputTarget.commitSpace()
+            4 -> inputTarget.sendText(".")
+            5 -> inputTarget.commitEnter()
+        }
+    }
+
+    private fun bottomRowIndexAt(x: Float): Int {
         val gap = (tokens.shape.keySpacing * density).toFloat()
         val side = (geometry.sidePadding * density).toFloat()
         val unitWidth = (width - 2f * side - (bottomLabels.size - 1) * gap) / bottomWeightTotal
@@ -300,17 +367,12 @@ class KeyboardView(
         while (index < bottomLabels.size) {
             val keyWidth = bottomWeights[index] * unitWidth
             if (x >= left && x < left + keyWidth) {
-                when (index) {
-                    2 -> inputTarget.sendText(",")
-                    3 -> inputTarget.commitSpace()
-                    4 -> inputTarget.sendText(".")
-                    5 -> inputTarget.commitEnter()
-                }
-                return
+                return index
             }
             left += keyWidth + gap
             index++
         }
+        return -1
     }
 
     private fun shiftLetterUnitWidth(): Float =
