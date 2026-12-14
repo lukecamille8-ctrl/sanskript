@@ -1,0 +1,25 @@
+{
+  "id": "sanskript.graphite.dark",
+  "name": "Graphite",
+  "version": 1,
+  "author": "Sanskript",
+  "license": "proprietary",
+  "category": "core",
+  "appearance": "dark",
+  "colors": {
+    "keyboardBackground": "#1C1C1E", "keyBackground": "#2C2C2E", "keyPressedBackground": "#3A3A3D",
+    "functionKeyBackground": "#38383C", "keyText": "#F2F2F7", "keySecondaryText": "#AEAEB2",
+    "accent": "#D6F36A", "onAccent": "#111411", "keyBorder": "#00000000",
+    "popupBackground": "#3A3A3D", "popupText": "#F2F2F7",
+    "toolbarBackground": "#1C1C1E", "toolbarIcon": "#F2F2F7",
+    "suggestionBackground": "#1C1C1E", "suggestionText": "#F2F2F7",
+    "spanelBackground": "#242426", "spanelSurface": "#303034", "spanelText": "#F2F2F7", "spanelSecondaryText": "#AEAEB2",
+    "danger": "#FF6B6B", "success": "#7BD88F"
+  },
+  "shape": {"keyRadius": 8, "keySpacing": 4, "rowSpacing": 6, "keyBorderWidth": 0, "keyShadow": 0, "keyShape": "rounded"},
+  "typography": {"fontFamily": "system", "keyTextSize": 22, "weight": 500},
+  "background": {"type": "color"},
+  "spanel": {"alpha": 0.88, "blurRadius": 24, "cornerRadius": 18},
+  "effects": {"pressAnim": "tone", "popupStyle": "balloon"},
+  "experience": {"soundPackId": "soft-tap", "hapticProfileId": "default"}
+}

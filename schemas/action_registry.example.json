@@ -1,0 +1,13 @@
+{
+  "_comment": "ActionRegistry is the single source for key bindings, chords, gestures, remapping UI and the generated Shortcuts Documentation. Tests fail if an action lacks docs.",
+  "actions": [
+    {"id":"edit.selectAll","label":"Select all","category":"editing","impl":"performContextMenuAction(selectAll)",
+     "bindings":[{"type":"chord","modifier":"shift-hold","key":"A"},{"type":"longpress-first","key":"A"},{"type":"r2-button","page":"editorial","slot":3}],
+     "doc":"Hold Shift, then tap A. Or long-press A and choose the first item.","reversible":false,"network":false},
+    {"id":"edit.paste","label":"Paste","category":"editing","impl":"performContextMenuAction(paste)",
+     "bindings":[{"type":"chord","modifier":"shift-hold","key":"P"},{"type":"longpress-first","key":"P"}],
+     "doc":"Hold Shift, then tap P.","reversible":true,"network":false},
+    {"id":"delete.glide","label":"Glide delete","category":"delete","bindings":[{"type":"swipe","key":"DELETE","dir":"left"}],
+     "doc":"Swipe left on Delete: words highlight; release to delete; slide back to shrink; drag to start to cancel.","reversible":true,"network":false}
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SanskriptTheme",
+  "type": "object",
+  "required": ["id", "name", "version", "appearance", "colors"],
+  "additionalProperties": false,
+  "properties": {
+    "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{2,63}$"},
+    "name": {"type": "string", "minLength": 1, "maxLength": 40},
+    "version": {"type": "integer", "minimum": 1},
+    "author": {"type": "string"}, "license": {"type": "string"},
+    "category": {"enum": ["core","hue","gradient","pastel","neon-retro","colorblind","photo","dynamic","custom"]},
+    "appearance": {"enum": ["light","dark","amoled","high-contrast","system"]},
+    "colors": {
+      "type": "object",
+      "required": ["keyboardBackground","keyBackground","keyText","accent","onAccent"],
+      "additionalProperties": false,
+      "properties": {
+        "keyboardBackground":{"$ref":"#/$defs/color"},"keyBackground":{"$ref":"#/$defs/color"},
+        "keyPressedBackground":{"$ref":"#/$defs/color"},"functionKeyBackground":{"$ref":"#/$defs/color"},
+        "keyText":{"$ref":"#/$defs/color"},"keySecondaryText":{"$ref":"#/$defs/color"},
+        "accent":{"$ref":"#/$defs/color"},"onAccent":{"$ref":"#/$defs/color"},"keyBorder":{"$ref":"#/$defs/color"},
+        "popupBackground":{"$ref":"#/$defs/color"},"popupText":{"$ref":"#/$defs/color"},
+        "toolbarBackground":{"$ref":"#/$defs/color"},"toolbarIcon":{"$ref":"#/$defs/color"},
+        "suggestionBackground":{"$ref":"#/$defs/color"},"suggestionText":{"$ref":"#/$defs/color"},
+        "spanelBackground":{"$ref":"#/$defs/color"},"spanelSurface":{"$ref":"#/$defs/color"},
+        "spanelText":{"$ref":"#/$defs/color"},"spanelSecondaryText":{"$ref":"#/$defs/color"},
+        "danger":{"$ref":"#/$defs/color"},"success":{"$ref":"#/$defs/color"}
+      }
+    },
+    "shape": {"type":"object","additionalProperties":false,"properties":{
+      "keyRadius":{"type":"number","minimum":0,"maximum":32},"keySpacing":{"type":"number","minimum":0,"maximum":12},
+      "rowSpacing":{"type":"number","minimum":0,"maximum":12},"keyBorderWidth":{"type":"number","minimum":0,"maximum":4},
+      "keyShadow":{"type":"number","minimum":0,"maximum":8},
+      "keyShape":{"enum":["rounded","squircle","circle","flat","underline"]}}},
+    "typography": {"type":"object","additionalProperties":false,"properties":{
+      "fontFamily":{"type":"string"},"fontAsset":{"type":"string"},"keyTextSize":{"type":"number","minimum":14,"maximum":32},
+      "weight":{"type":"integer","minimum":400,"maximum":700}}},
+    "background": {"type":"object","additionalProperties":false,"properties":{
+      "type":{"enum":["color","gradient","image"]},
+      "gradient":{"type":"object","properties":{"angle":{"type":"number"},"stops":{"type":"array","minItems":2,"maxItems":4,"items":{"$ref":"#/$defs/color"}}}},
+      "image":{"type":"object","properties":{"asset":{"type":"string"},"dim":{"type":"number","minimum":0,"maximum":1},"blur":{"type":"number","minimum":0,"maximum":25}}}}},
+    "spanel": {"type":"object","additionalProperties":false,"properties":{
+      "alpha":{"type":"number","minimum":0.2,"maximum":1},"blurRadius":{"type":"number","minimum":0,"maximum":40},"cornerRadius":{"type":"number","minimum":0,"maximum":32}}},
+    "effects": {"type":"object","properties":{"pressAnim":{"enum":["tone","scale","none"]},"popupStyle":{"enum":["balloon","flat","none"]}}},
+    "keyOverrides": {"type":"array","maxItems":200,"items":{"type":"object","required":["keyId"],"properties":{
+      "keyId":{"type":"string"},"background":{"$ref":"#/$defs/color"},"text":{"$ref":"#/$defs/color"},
+      "radius":{"type":"number"},"label":{"type":"string","maxLength":8},"longPress":{"type":"array","items":{"type":"string","maxLength":8},"maxItems":12}}}},
+    "experience": {"type":"object","properties":{"soundPackId":{"type":"string"},"hapticProfileId":{"type":"string"}}}
+  },
+  "$defs": {"color": {"type":"string","pattern": "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$"}}
+}
