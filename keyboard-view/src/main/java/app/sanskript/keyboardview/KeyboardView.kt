@@ -472,6 +472,13 @@ class KeyboardView(
     }
     private val touchHandler = Handler(Looper.getMainLooper())
     private var pressedBottomKeyIndex = -1
+    private var pressedNumberIndex = -1
+    private val numberLongPress = Runnable {
+        if (pressedNumberIndex in numberLabels.indices) {
+            inputTarget.sendText("_" + numberLabels[pressedNumberIndex])
+            imePickerLongPressTriggered = true
+        }
+    }
     private var imePickerLongPressTriggered = false
     private val imePickerLongPress = Runnable {
         val action = resolveBottomRowLongPressAction(pressedBottomKeyIndex, isLongPress = true)
@@ -573,6 +580,13 @@ class KeyboardView(
             MotionEvent.ACTION_DOWN -> {
                 touchDownRow = rowAtY(event.y)
                 pressedBottomKeyIndex = if (touchDownRow == 7) bottomRowIndexAt(event.x) else -1
+                pressedNumberIndex = if (touchDownRow == 3) {
+                    KeyboardStackGeometry.numberKeyIndexAtDp(
+                        xDp = (event.x / density).toDouble(),
+                        measurement = measurement,
+                        keyCount = numberLabels.size
+                    )
+                } else -1
                 imePickerLongPressTriggered = false
                 if (resolveBottomRowLongPressAction(
                         pressedBottomKeyIndex,
@@ -583,6 +597,9 @@ class KeyboardView(
                         imePickerLongPress,
                         ViewConfiguration.getLongPressTimeout().toLong()
                     )
+                }
+                if (touchDownRow == 3 && pressedNumberIndex in numberLabels.indices) {
+                    touchHandler.postDelayed(numberLongPress, ViewConfiguration.getLongPressTimeout().toLong())
                 }
                 if (touchDownRow == 6) {
                     val keys = layout.rows[2]
@@ -606,10 +623,12 @@ class KeyboardView(
                     touchHandler.removeCallbacks(imePickerLongPress)
                 }
                 touchHandler.removeCallbacks(deleteRepeat)
+                touchHandler.removeCallbacks(numberLongPress)
                 return true
             }
             MotionEvent.ACTION_UP -> {
                 touchHandler.removeCallbacks(imePickerLongPress)
+                touchHandler.removeCallbacks(numberLongPress)
                 touchHandler.removeCallbacks(deleteRepeat)
                 if (!imePickerLongPressTriggered &&
                     touchDownRow >= 0 &&
@@ -624,6 +643,7 @@ class KeyboardView(
             }
             MotionEvent.ACTION_CANCEL -> {
                 touchHandler.removeCallbacks(imePickerLongPress)
+                touchHandler.removeCallbacks(numberLongPress)
                 touchHandler.removeCallbacks(deleteRepeat)
                 touchDownRow = -1
                 pressedBottomKeyIndex = -1
