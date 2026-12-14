@@ -722,3 +722,43 @@ Agent: add a `Status` column in your working copy (`not_started|in_progress|impl
 | IR08 | Mandatory safe-search + local category filter on every image query | 6 |
 | IR09 | Never substitute a generated image for a missing real photo in a factual "what does X look like" answer | 6 |
 | IR10 | Low-res-first thumbnail loading, capped at 4 images, never blocks the text answer | 6 |
+
+---
+# STAGE 3 STATUS LEDGER (working copy — 2026-12-14)
+Statuses: `tested` = host implementation + passing automated tests; `implemented` = host code + tests exist but a listed runtime/device or UI-wiring part is still pending; `not_started` otherwise. Device/emulator checks remain blocked on H-13/H-21 (see `HUMAN_BLOCKERS.md`).
+
+- K09 — implemented — `TypingPolicyResolver` maps text/email/URL/search/number/phone/password/code/long-form/chat profiles (`TypingPolicyAndTextToolsTest`); IME `EditorInfo` wiring pending.
+- K10 — implemented — secure/password fields force Off, no suggestions/learning/clipboard/emoji, privacy-lock flag (`TypingPolicyAndTextToolsTest`); visible IME lock-chip rendering pending.
+- K22 — tested — six layout JSON assets (`qwerty/azerty/qwertz/dvorak/colemak/workman`) + geometry-derived neighbour tests (`KeyboardLayoutTest`); engine `TouchLayout` parity tests.
+- K31 — implemented — host latency pass: `sckool` decode mean 1.145 ms, p95 1.723 ms, max 2.079 ms (report run); low-end device p95 pending H-13.
+- T01 — tested — geometry-derived `TouchLayout`, Gaussian `TouchModel`, layout distance/penalty tests + fixture table.
+- T02 — tested — substitution/insertion/deletion/transposition edit model and mode limits (`DecoderRegressionTest`, `AutocorrectModesTest`).
+- T03 — tested — trie dictionary + unigram/bigram `LanguageModel` ranking (`DecoderRegressionTest`).
+- T04 — tested — multilingual union, language prior/momentum, Pidgin lexicon, no false flags (`AutocorrectModesTest`).
+- T05 — tested — contextual `tru` → `try` only with bigram context (`DecoderRegressionTest`, `AutocorrectModesTest`).
+- T06 — tested — `PersonalStore` 2-use learning, personal words protected, never-correct blacklist (`PersonalAndLockTest`).
+- T07 — tested — `NextWordPredictor` bigram + frequency fallback, top 3 unique (`TypingPolicyAndTextToolsTest`).
+- T08 — tested — hashed-pattern `MistakeMemory` (≤2000 LRU), repeat threshold, constant-time fast path (`PersonalAndLockTest`, `KeyboardLabTest`).
+- T09 — implemented — EMA α=0.02 offsets clamped ±25% of key size, rendered geometry unchanged (`TouchModelTest`); device heatmap UI integration pending.
+- T10 — implemented — `GlideDecoder` resample/prune/shape/location/LM rerank, sloppy-hello top-3 (`GlideDecoderTest`); IME worker-thread split and auto-space wiring pending.
+- T11 — tested — `EmojiPredictor` cue map + local personal usage (`TypingPolicyAndTextToolsTest`).
+- T13 — tested — `PunctuationModel` four-mark probabilities, threshold 0.3–0.85, autoInsert default off and ≥0.85 floor (`PunctuationModelTest`); settings UI binding pending Stage 7.
+- T14 — tested — Off/Suggest/Conservative/Balanced/Aggressive thresholds + Lab monotonic false-correction test (`AutocorrectModesTest`, `KeyboardLabTest`).
+- T15 — tested — per-language mode overrides take the weaker mode (`AutocorrectModesTest`).
+- T16 — tested — standalone `i` and contraction fixes (`TypingPolicyAndTextToolsTest`).
+- T17 — tested — `AutoCapitalizer` sentence starts + toggle (`TypingPolicyAndTextToolsTest`).
+- T18 — tested — `EmoticonConverter` boundaries + toggle (`TypingPolicyAndTextToolsTest`).
+- T19 — tested — `SuggestionPolicy` freeze on pointer down, lexical diversity, top 3, per-word dismissal (`SuggestionPolicyTest`).
+- T21 — tested — incognito / no-personalized-learning flags gate learning and clipboard (`TypingPolicyAndTextToolsTest`); zero-DB-write device test pending Room integration.
+- T25 — tested — `GreetingModel` day parts + localized suggestions (`TypingPolicyAndTextToolsTest`).
+- T29 — tested — slang/swearing in starter lexicon, real-word guard keeps intentional words (`PersonalAndLockTest`, `AutocorrectModesTest`).
+- T31 — tested — `CorrectionLock` single-backspace revert window, session pair lock, restored-word protection (`PersonalAndLockTest`).
+- T35 — tested — `KeyboardLab` synthetic typist + metrics; report committed at `docs/KEYBOARD_LAB_REPORT.md`.
+- T40 — implemented — touch calibration only with explicit consent through `LearningController` (`TypingPolicyAndTextToolsTest`); consent UI pending.
+- AL01 — tested — Gaussian top-4 frames feed the beam path score (`decodeTouches`), cost table + 40 beam width, determinism 50 runs (`DecoderRegressionTest`).
+- AL02 — implemented — glide decoder algorithm tested (`GlideDecoderTest`); UI-thread resample/prune and worker-thread rerank split pending IME wiring.
+- AL03 — tested — all 15 fixtures incl. AZERTY negative + geometry assertions in CI (`DecoderRegressionTest`).
+- AL04 — implemented — classifier + thresholds implemented/tested (`PunctuationModelTest`); settings binding pending.
+- AL05 — tested — Mistake Memory keyed by SHA-256 touch-pattern hash, never raw mistyped text (`PersonalAndLockTest`).
+- AL06 — tested — Correction Lock session-scoped exactly per 23§7 + D-49 clarification (`PersonalAndLockTest`).
+- AL07 — tested — suggestion freeze + lexical diversity + per-word dismissal (`SuggestionPolicyTest`).
