@@ -19,6 +19,12 @@ import app.sanskript.theme.ColorUtils
 import app.sanskript.theme.ThemeTokens
 import kotlin.math.roundToInt
 
+/**
+ * Bottom-row key widths in key units: symbols `#`, Symbol Hub, `,`, space, `.`, Enter.
+ * Enter is 1.9 units so the primary action is easier to hit, with a larger drawn return mark; space keeps 3.5.
+ */
+internal val bottomRowWeights: List<Float> = listOf(1.4f, 1.2f, 1f, 3.5f, 1f, 1.9f)
+
 /** Vertical keyboard presets specified by the keyboard UI contract. */
 enum class KeyboardPreset {
     COMFORT,
@@ -429,14 +435,14 @@ class KeyboardView(
     private val layout: KeyboardLayout,
     private val inputTarget: InputTarget,
     private val onShowImePicker: () -> Unit,
-    private var preset: KeyboardPreset = KeyboardPreset.COMFORT
+    private var preset: KeyboardPreset = KeyboardPreset.BALANCED
 ) : View(context) {
-    private val toolbarGlyphs = listOf("☰", "▣", "✦", "◎", "♩")
+    private val toolbarPainter = ToolbarIconPainter()
+    private val keyGlyphPainter = KeyGlyphPainter()
     private val editorialGlyphs = listOf("↶", "↷", "⛶", "✂", "⧉", "▣", "Aa", "⌕", "B", "I", "›")
     private val numberLabels = (1..10).map { if (it == 10) "0" else it.toString() }
-    private val bottomLabels = listOf("123", "☺", ",", "", ".", "↵")
-    private val bottomWeights = listOf(1.4f, 1.2f, 1f, 3.8f, 1f, 1.6f)
-    private val bottomWeightTotal = bottomWeights.sum()
+    private val bottomLabels = listOf("", "", ",", "", ".", "")
+    private val bottomWeightTotal = bottomRowWeights.sum()
     private val density = resources.displayMetrics.density
     private val geometry = tokens.keyboardGeometry
     private val keyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -448,6 +454,7 @@ class KeyboardView(
     private val suggestionColor = ColorUtils.toArgbInt(tokens.colors.suggestionBackground)
     private val keyTextColor = ColorUtils.toArgbInt(tokens.colors.keyText)
     private val iconColor = ColorUtils.toArgbInt(tokens.colors.toolbarIcon)
+    private val accentColor = ColorUtils.toArgbInt(tokens.colors.accent)
     private val secondaryTextColor = ColorUtils.toArgbInt(tokens.colors.keySecondaryText)
     private val keyRadiusPx = (tokens.shape.keyRadius * density).toFloat()
     private var safeInsetLeftPx = 0
@@ -690,7 +697,7 @@ class KeyboardView(
     private fun bottomRowIndexAt(x: Float): Int =
         KeyboardStackGeometry.bottomRowIndexAtDp(
             xDp = (x / density).toDouble(),
-            weights = bottomWeights,
+            weights = bottomRowWeights,
             measurement = measurement
         )
 
@@ -713,7 +720,7 @@ class KeyboardView(
 
     private fun drawRow(canvas: Canvas, index: Int, top: Float, height: Float) {
         when (index) {
-            0 -> drawGlyphRow(canvas, top, height, toolbarGlyphs, toolbarColor, true)
+            0 -> drawToolbar(canvas, top, height)
             1 -> drawGlyphRow(
                 canvas,
                 top,
@@ -729,6 +736,29 @@ class KeyboardView(
             6 -> drawShiftLetterRow(canvas, top, height, layout.rows[2])
             7 -> drawBottomRow(canvas, top, height)
             8 -> drawArrowRow(canvas, top, height)
+        }
+    }
+
+    private fun drawToolbar(canvas: Canvas, top: Float, height: Float) {
+        drawRowBackground(canvas, top, height, toolbarColor)
+        val startX = (measurement.contentStartDp * density).toFloat()
+        val contentWidth = (measurement.contentWidthDp * density).toFloat()
+        val slotWidth = contentWidth / DefaultToolbar.SLOT_COUNT
+        val glyphPx = ToolbarMetrics.glyphPx(height, slotWidth)
+        val heroPillPx = ToolbarMetrics.heroPx(height, slotWidth)
+        val direction = layoutDirection
+        DefaultToolbar.slots.forEachIndexed { index, tool ->
+            val size = if (tool == ToolbarTool.AI) heroPillPx else glyphPx
+            toolbarPainter.draw(
+                canvas = canvas,
+                tool = tool,
+                centerX = startX + (index + 0.5f) * slotWidth,
+                centerY = top + height / 2f,
+                sizePx = size,
+                iconColor = iconColor,
+                accentColor = accentColor,
+                layoutDirection = direction
+            )
         }
     }
 
@@ -832,7 +862,7 @@ class KeyboardView(
         val unitWidth = (contentWidth - (bottomLabels.size - 1) * gap) / bottomWeightTotal
         var left = startX
         bottomLabels.forEachIndexed { index, label ->
-            val keyWidth = bottomWeights[index] * unitWidth
+            val keyWidth = bottomRowWeights[index] * unitWidth
             drawKey(
                 canvas,
                 left,
@@ -841,8 +871,20 @@ class KeyboardView(
                 height,
                 label,
                 index == 0 || index == 1 || index == 5,
-                if (index == 1 || index == 5) geometry.iconSize else tokens.typography.keyTextSize
+                tokens.typography.keyTextSize
             )
+            val glyph = bottomRowGlyphAt(index)
+            if (glyph != null) {
+                keyGlyphPainter.draw(
+                    canvas,
+                    glyph,
+                    left + keyWidth / 2f,
+                    top + height / 2f,
+                    (keyGlyphSizeDp(geometry.iconSize, index) * density).toFloat(),
+                    keyTextColor,
+                    layoutDirection
+                )
+            }
             left += keyWidth + gap
         }
     }
@@ -893,7 +935,11 @@ class KeyboardView(
                 labelTextSizeSp.toFloat(),
                 resources.displayMetrics
             )
-            textPaint.textSize = minOf(requestedPx, keyHeight * 0.56f, keyWidth * 0.72f)
+            textPaint.textSize = minOf(
+                requestedPx,
+                keyHeight * LEGEND_HEIGHT_RATIO,
+                keyWidth * 0.72f
+            )
             drawCenteredText(canvas, label, left + keyWidth / 2f, top, keyHeight)
         }
     }
@@ -910,5 +956,10 @@ class KeyboardView(
             top + (height - textPaint.ascent() - textPaint.descent()) / 2f,
             textPaint
         )
+    }
+
+    private companion object {
+        /** Largest legend size as a fraction of key height on standard keys. */
+        const val LEGEND_HEIGHT_RATIO = 0.56f
     }
 }

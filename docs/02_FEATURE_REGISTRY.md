@@ -11,7 +11,7 @@ Agent: add a `Status` column in your working copy (`not_started|in_progress|impl
 | K02 | R1–R3 independently collapsible via 14dp handle strip + Row Switcher (tap), collapse-all/restore (swipe); persisted | U | 4 |
 | K03 | R4 permanent number row (hideable) | U,D1,D3 | 2 |
 | K04 | R5–R7 letter rows from layout JSON (not hard-coded QWERTY) | U,D1 | 2 |
-| K05 | R8 bottom row: 123, ☺ Hub, comma, space, period, enter | U | 2 |
+| K05 | R8 bottom row: `#` symbols mark, ☺ line-face Hub, comma, space, period, drawn enter mark (1.2× key icon) | U | 2 |
 | K06 | R9 arrows far-left/far-right, center empty | U | 2 |
 | K07 | Back behavior hierarchy (popup→hub/modes→S-Panel→hide) | U | 2 |
 | K08 | IME switch/globe always reachable; switch-back easy | M§2.5,M§29 | 2 |
@@ -143,7 +143,7 @@ Agent: add a `Status` column in your working copy (`not_started|in_progress|impl
 ## TB — Toolbar / More
 | ID | Feature | Src | Stg |
 |---|---|---|---|
-| TB01 | R1 = 5 icons: Menu (far-left), Clipboard, **AI (center)**, Translate, Mic (far-right); odd visible counts 5/7/9; AI always centered | U,v1.2 | 5 |
+| TB01 | R1 = 7 icons on one row: Menu (far-left), Clipboard (second), Translate, **AI (center)**, Calculator, Search, Mic (far-right); glyph box 80% of row height + 10% ink; odd visible counts 5/7/9; AI always centered; Balanced hides R2; Enter 1.9 units with a drawn return mark at 1.2× key-icon size (function style) | U,v1.4 | 5 |
 | TB02 | Customizable: 5/7/9 visible, swipe pages for extra tools, drag reorder into slots, live preview, onboarding "pick your two favorites" | U,v1.2 | 7 |
 | TB03 | Pinned anchors (Menu, AI, Mic) stable; contextual badge only on flexible slots; long-press AI quick-switch (Ask/Search/Rewrite/Translate) | M§2.2,v1.2 | 5 |
 | TB04 | Menu sheet (☰): command-palette search, pinned & recent, categorized grid of all tools, quick toggles, settings | M§2.2,v1.2 | 5 |

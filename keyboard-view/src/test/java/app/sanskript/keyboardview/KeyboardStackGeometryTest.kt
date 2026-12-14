@@ -117,7 +117,7 @@ class KeyboardStackGeometryTest {
             411.0 to 914.0,
             1280.0 to 800.0
         )
-        val bottomWeights = listOf(1.4f, 1.2f, 1f, 3.8f, 1f, 1.6f)
+        val bottomWeights = bottomRowWeights
 
         for ((widthDp, heightDp) in configs) {
             val m = KeyboardStackGeometry.measure(widthDp, heightDp, KeyboardPreset.COMFORT, tokens)
@@ -148,6 +148,14 @@ class KeyboardStackGeometryTest {
                 x += 2.0
             }
         }
+    }
+
+    @Test
+    fun enterKeyIsWiderThanBeforeWhileSpaceStaysDominant() {
+        assertEquals(1.9f, bottomRowWeights[5], 0.001f)
+        assertEquals(3.5f, bottomRowWeights[3], 0.001f)
+        assertTrue("Space must remain the widest key", bottomRowWeights[3] > bottomRowWeights[5])
+        assertEquals(10.0f, bottomRowWeights.sum(), 0.001f)
     }
 
     @Test

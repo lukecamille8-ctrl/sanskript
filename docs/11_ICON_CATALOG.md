@@ -3,7 +3,7 @@
 
 ## 1. Rules
 1. **One icon set:** Material Symbols (outlined, weight 400, grade 0, optical size 24, FILL axis used for state). Agent must verify each name exists in the current Material Symbols release; if a name is missing, pick the nearest or draw a matching custom vector and record it in `icons.json` (`source: "custom"`). Custom brand glyphs: Sanskript cursor mark, S-Panel, Command-mode, Markdown `M↓`.
-2. **Sizing:** glyph 24dp (22dp inside 40dp-high R1/R2 rows), touch target ≥48×40dp horizontally-padded (never < 40dp high in the compact rows; extend hit area into neighbors without overlap), 8dp min gap. Stroke/weight consistent with key text weight.
+2. **Sizing:** glyph box = 80% of the measured row height (≈24dp in the 30dp scaled R1 row at 360dp, ≈27dp at 411dp) and the drawn ink fills 10% more of that box; R2 22dp; popup icons 24dp. AI lens-star = 82% of an accent pill that spans 88% of the R1 row height. Touch target ≥48×40dp horizontally-padded (never < 40dp high in the compact rows; extend hit area into neighbors without overlap), 8dp min gap. Stroke/weight consistent with key text weight.
 3. **State without color alone (IC04):** inactive = outlined; active/on = **filled variant + 4dp indicator dot under the icon + accent tint**; disabled = 38% opacity + no ripple; busy = indeterminate ring replacing the glyph; badge = count dot (e.g., clipboard pending).
 4. **Discoverability:** long-press (or hover/TalkBack focus) shows a **label bubble** (action name + current binding, e.g., "Select all · Shift-hold+A"); during glide-select in popups the label of the item under the finger floats above it. First-use hint once, dismissible, never repeated.
 5. **Accessibility:** every icon has `contentDescription` from `strings.xml` (localized ×21); state described ("Calculator, on"). Settings → *Label mode* (ST05): **Icons only (default) / Icons + small labels / Text only** (for low-vision/cognitive needs and large-key mode).
@@ -11,22 +11,22 @@
 7. Theme tokens color icons (`toolbarIcon`, `accent`, `onAccent`); icons never hard-code colors. RTL: mirror directional icons (undo/redo, arrows, send) but not non-directional ones (search, mic).
 
 ## 2. Row 1 — Toolbar defaults and catalog
-**Default R1 (5 icons, left→right): `menu` · `content_paste` (Clipboard) · `auto_awesome` (AI, center hero) · `translate` · `mic` (far-right).** Alternates for flexible slots: `search`, `calculate`, `mood`, `bolt`, `menu_book`, `draw`.
+**Default R1 (7 icons, left→right): Menu · Clipboard · Translate · AI (center hero) · Calculator · Search · Mic.** Glyphs are a custom set (`source: "custom"`), one stroke family, not stock Material symbols. Forms follow the Material Symbols outlines Android users already know (`segment`, `content_paste`, `translate`, `auto_awesome`, `calculate`, `search`, `mic`) redrawn as line marks. Catalog alternates for the flexible slots: Emoji, GIF, Snippets, Dictionary, Drawing, Theme.
 
 | Action | Icon (Material Symbols name) | Notes |
 |---|---|---|
-| AI assistant | `auto_awesome` | filled when AI panel active; subtle, not "sparkle logo" |
-| Clipboard | `content_paste` (badge for pending) | opens Clipboard module |
-| Web search | `search` | **magnifying glass** (owner); filled+dot when search mode on |
-| Microphone | `mic` (`mic_off` when denied) | recording → pulsing-free filled + timer chip |
-| Translate | `translate` | header chip shows `EN→FR` |
-| **Menu** (far-left anchor) | `menu` | opens Menu sheet (command palette + all tools) |
-| Calculator | `calculate` | |
+| AI assistant | custom `lens_star` | filled lens-star on an accent pill (82% of a pill 88% of row height); not a sparkle cluster |
+| Clipboard | custom `clipped_sheet` (badge for pending) | second slot, fixed; opens Clipboard module |
+| Web search | custom `magnifier` (Material `search` form) | **magnifying glass** (owner); sixth slot on the default row; filled+dot when search mode on |
+| Microphone | custom `condenser_mic` (`mic_off` when denied) | far-right anchor; recording → filled capsule + timer chip |
+| Translate | custom `glyph_swap` (Material `translate` form) | third slot on the default row; 文 paired with A; header chip shows `EN→FR`; mirrors in RTL |
+| **Menu** (far-left anchor) | custom `segment_mark` (Material `segment` form) | full top rule + two indented rules; opens Menu sheet |
+| Calculator | custom `keypad` (Material `calculate` form) | fifth slot on the default row; plus, times, minus, equals |
 | Currency converter | `currency_exchange` | |
 | Unit converter | `straighten` | |
 | Dictionary | `menu_book` | |
-| Emoji | `mood` | |
-| GIF / sticker / meme | `gif_box` (fallback `sticky_note_2`) | |
+| Emoji | custom `squircle_face` | catalog alternate for a flexible slot | |
+| GIF / sticker / meme | custom `gif_frame` (Material `gif_box` form) | catalog alternate; frame with G I F lettering | |
 | Kaomoji | `face` | |
 | Symbol Hub | `emoji_symbols` | same as ☺ key |
 | Markdown | custom `markdown` glyph | `M↓` |
@@ -101,8 +101,8 @@
 | Delete | `backspace` |
 | Enter variants | `keyboard_return` (newline), `send`, `search`, `arrow_forward` (Go/Next), `check` (Done) — follows IME action |
 | Space | `space_bar` hint on long idle only; otherwise language label small |
-| Symbol Hub | `emoji_symbols` (☺ key) |
-| 123 / ABC | text legends `123` / `ABC` (universal) |
+| Symbol Hub | custom `hub_face` line face (☺ key; never the platform colour emoji) |
+| Symbols layer / ABC | custom `hash_mark` (Material `numbers` form) for the symbols layer; `ABC` stays a text legend |
 | Arrows R9 | `keyboard_arrow_left` / `keyboard_arrow_right` |
 | Close / Back | `close` / `arrow_back` |
 | S-Panel size | `open_in_full` / `close_fullscreen` |
