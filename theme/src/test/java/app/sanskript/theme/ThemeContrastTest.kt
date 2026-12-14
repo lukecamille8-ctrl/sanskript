@@ -1,0 +1,44 @@
+package app.sanskript.theme
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ThemeContrastTest {
+
+    @Test
+    fun defaultGraphiteTheme_contrastPasses() {
+        val defaultTokens = ThemeTokens()
+        val result = ThemeSchemaValidator.validateTokens(defaultTokens)
+        assertTrue("Graphite theme should pass contrast validation", result is ValidationResult.Success)
+    }
+
+    @Test
+    fun calculateContrast_accurateValues() {
+        val white = "#FFFFFF"
+        val black = "#000000"
+        val contrast = ColorUtils.calculateContrast(white, black)
+        assertEquals(21.0, contrast, 0.1)
+
+        val keyText = "#F2F2F7"
+        val keyBg = "#2C2C2E"
+        val keyContrast = ColorUtils.calculateContrast(keyText, keyBg)
+        assertTrue("Key text contrast $keyContrast should be >= 4.5", keyContrast >= 4.5)
+    }
+
+    @Test
+    fun lowContrastTheme_failsValidation() {
+        val invalidTokens = ThemeTokens(
+            id = "test.invalid.lowcontrast",
+            name = "Low Contrast",
+            colors = ThemeColors(
+                keyBackground = "#2C2C2E",
+                keyText = "#333333" // low contrast on #2C2C2E
+            )
+        )
+        val result = ThemeSchemaValidator.validateTokens(invalidTokens)
+        assertTrue("Low contrast theme must fail validation", result is ValidationResult.Error)
+        val errorResult = result as ValidationResult.Error
+        assertTrue(errorResult.reasons.any { it.contains("keyText contrast") })
+    }
+}

@@ -1,0 +1,16 @@
+-- Merging decision tree log ---
+manifest
+ADDED from C:\Sanskript-3\a11y\build\intermediates\tmp\ProcessLibraryManifest\debug\tempAndroidManifest2812488228340676574.xml:2:13-83
+INJECTED from C:\Sanskript-3\a11y\build\intermediates\tmp\ProcessLibraryManifest\debug\tempAndroidManifest2812488228340676574.xml:2:13-83
+	package
+		INJECTED from C:\Sanskript-3\a11y\build\intermediates\tmp\ProcessLibraryManifest\debug\tempAndroidManifest2812488228340676574.xml
+	xmlns:android
+		ADDED from C:\Sanskript-3\a11y\build\intermediates\tmp\ProcessLibraryManifest\debug\tempAndroidManifest2812488228340676574.xml:2:23-81
+uses-sdk
+INJECTED from C:\Sanskript-3\a11y\build\intermediates\tmp\ProcessLibraryManifest\debug\tempAndroidManifest2812488228340676574.xml reason: use-sdk injection requested
+INJECTED from C:\Sanskript-3\a11y\build\intermediates\tmp\ProcessLibraryManifest\debug\tempAndroidManifest2812488228340676574.xml
+INJECTED from C:\Sanskript-3\a11y\build\intermediates\tmp\ProcessLibraryManifest\debug\tempAndroidManifest2812488228340676574.xml
+	android:targetSdkVersion
+		INJECTED from C:\Sanskript-3\a11y\build\intermediates\tmp\ProcessLibraryManifest\debug\tempAndroidManifest2812488228340676574.xml
+	android:minSdkVersion
+		INJECTED from C:\Sanskript-3\a11y\build\intermediates\tmp\ProcessLibraryManifest\debug\tempAndroidManifest2812488228340676574.xml

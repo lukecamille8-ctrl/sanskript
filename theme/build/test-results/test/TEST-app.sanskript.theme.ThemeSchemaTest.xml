@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="app.sanskript.theme.ThemeSchemaTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-14T12:21:13.688Z" hostname="DESKTOP-1C13P76" time="0.016">
+  <properties/>
+  <testcase name="parseAndValidateJson_validJson_parsesSuccessfully" classname="app.sanskript.theme.ThemeSchemaTest" time="0.012"/>
+  <testcase name="validateTokens_validGraphiteTheme_returnsSuccess" classname="app.sanskript.theme.ThemeSchemaTest" time="0.001"/>
+  <testcase name="themeEngine_applyTheme_updatesActiveTokens" classname="app.sanskript.theme.ThemeSchemaTest" time="0.001"/>
+  <testcase name="validateTokens_invalidId_returnsError" classname="app.sanskript.theme.ThemeSchemaTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

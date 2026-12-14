@@ -23,4 +23,27 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Sanskript"
-include(":app")
+include(
+    ":app",
+    ":ime",
+    ":keyboard-view",
+    ":keyboard-layouts",
+    ":actions",
+    ":engine-text",
+    ":engine-lang",
+    ":engine-math",
+    ":spanel",
+    ":symbols",
+    ":clipboard",
+    ":theme",
+    ":feedback",
+    ":data",
+    ":network",
+    ":auth",
+    ":sync",
+    ":a11y",
+    ":tools",
+    ":benchmark",
+    ":testing",
+    ":lint-rules"
+)

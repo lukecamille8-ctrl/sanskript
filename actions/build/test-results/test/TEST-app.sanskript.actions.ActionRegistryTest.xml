@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="app.sanskript.actions.ActionRegistryTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-14T12:22:13.066Z" hostname="DESKTOP-1C13P76" time="0.033">
+  <properties/>
+  <testcase name="iconWithMissingLabelOrDesc_failsIC03Validation" classname="app.sanskript.actions.ActionRegistryTest" time="0.023"/>
+  <testcase name="registerActionAndIcon_valid_passesIC03Validation" classname="app.sanskript.actions.ActionRegistryTest" time="0.001"/>
+  <testcase name="actionWithoutIcon_failsIC03Validation" classname="app.sanskript.actions.ActionRegistryTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
