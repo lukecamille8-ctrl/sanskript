@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.TypedValue
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -15,8 +16,12 @@ import android.view.WindowManager
 import app.sanskript.ime.InputTarget
 import app.sanskript.keyboardlayouts.KeyboardLayout
 import app.sanskript.keyboardlayouts.LayoutKey
+import app.sanskript.keyboardview.longpress.LongPressPopup
+import app.sanskript.keyboardview.longpress.NumberAlternatives
+import app.sanskript.keyboardview.longpress.NumberContext
 import app.sanskript.theme.ColorUtils
 import app.sanskript.theme.ThemeTokens
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 /**
@@ -464,6 +469,23 @@ class KeyboardView(
     private var touchDownRow = -1
     private var shifted = false
     private var capsLock = false
+    val shiftState = ShiftCommandState()
+
+    private var pressedArrowDirection = -1
+    private val arrowRepeatRunnable = object : Runnable {
+        override fun run() {
+            if (pressedArrowDirection >= 0) {
+                when (pressedArrowDirection) {
+                    0 -> inputTarget.moveLeft()
+                    1 -> inputTarget.moveRight()
+                    2 -> inputTarget.moveUp()
+                    3 -> inputTarget.moveDown()
+                }
+                touchHandler.postDelayed(this, 60)
+            }
+        }
+    }
+
     private val deleteRepeat = object : Runnable {
         override fun run() {
             inputTarget.deleteBackward()
@@ -473,12 +495,6 @@ class KeyboardView(
     private val touchHandler = Handler(Looper.getMainLooper())
     private var pressedBottomKeyIndex = -1
     private var pressedNumberIndex = -1
-    private val numberLongPress = Runnable {
-        if (pressedNumberIndex in numberLabels.indices) {
-            inputTarget.sendText("_" + numberLabels[pressedNumberIndex])
-            imePickerLongPressTriggered = true
-        }
-    }
     private var imePickerLongPressTriggered = false
     private val imePickerLongPress = Runnable {
         val action = resolveBottomRowLongPressAction(pressedBottomKeyIndex, isLongPress = true)
@@ -486,6 +502,62 @@ class KeyboardView(
             imePickerLongPressTriggered = true
             onShowImePicker()
         }
+    }
+
+    val popupManager = PopupManager()
+    private var longPressPopup: LongPressPopup? = null
+    var numberContext: NumberContext = NumberContext.ORDINARY
+        private set
+    var longPressTimeoutMs: Long = ViewConfiguration.getLongPressTimeout().toLong()
+
+    private var touchDownX: Float = 0f
+    private var touchDownY: Float = 0f
+    private var longPressTriggered = false
+
+    private var pressedKeyId: String? = null
+    private var pressedKeyX: Float = 0f
+    private var pressedKeyY: Float = 0f
+    private var pressedKeyWidth: Float = 0f
+    private var pressedKeyHeight: Float = 0f
+
+    private val keyLongPressRunnable = Runnable {
+        val keyId = pressedKeyId ?: return@Runnable
+        val alternatives = NumberAlternatives.getAlternatives(keyId, numberContext)
+        if (alternatives.isNotEmpty()) {
+            longPressTriggered = true
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            popupManager.showPopup(keyId, alternatives, initialIndex = 0, context = numberContext)
+            longPressPopup = LongPressPopup(context, tokens) { selected ->
+                inputTarget.sendText(selected)
+            }.apply {
+                show(
+                    parentView = this@KeyboardView,
+                    anchorKeyX = pressedKeyX,
+                    anchorKeyY = pressedKeyY,
+                    keyWidth = pressedKeyWidth,
+                    keyHeight = pressedKeyHeight,
+                    alternatives = alternatives,
+                    initialIndex = 0
+                )
+            }
+        }
+    }
+
+    fun setNumberContext(context: NumberContext) {
+        numberContext = context
+    }
+
+    fun setLongPressTimeout(timeoutMs: Long) {
+        longPressTimeoutMs = timeoutMs
+    }
+
+    fun isPopupShowing(): Boolean = popupManager.isShowing || (longPressPopup?.isShowing == true)
+
+    fun dismissPopup() {
+        longPressPopup?.dismiss()
+        longPressPopup = null
+        popupManager.dismiss()
+        longPressTriggered = false
     }
 
     /** Top inset of the key rows, below the toolbar and suggestion rows, in pixels. */
@@ -572,13 +644,21 @@ class KeyboardView(
 
     override fun onDetachedFromWindow() {
         touchHandler.removeCallbacks(imePickerLongPress)
+        touchHandler.removeCallbacks(keyLongPressRunnable)
+        touchHandler.removeCallbacks(arrowRepeatRunnable)
+        dismissPopup()
         super.onDetachedFromWindow()
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                touchDownX = event.x
+                touchDownY = event.y
                 touchDownRow = rowAtY(event.y)
+                longPressTriggered = false
+                pressedKeyId = null
+
                 pressedBottomKeyIndex = if (touchDownRow == 7) bottomRowIndexAt(event.x) else -1
                 pressedNumberIndex = if (touchDownRow == 3) {
                     KeyboardStackGeometry.numberKeyIndexAtDp(
@@ -587,50 +667,146 @@ class KeyboardView(
                         keyCount = numberLabels.size
                     )
                 } else -1
+
                 imePickerLongPressTriggered = false
-                if (resolveBottomRowLongPressAction(
-                        pressedBottomKeyIndex,
-                        isLongPress = true
-                    ) != null
-                ) {
-                    touchHandler.postDelayed(
-                        imePickerLongPress,
-                        ViewConfiguration.getLongPressTimeout().toLong()
-                    )
+
+                if (touchDownRow == 8) {
+                    pressedArrowDirection = arrowIndexAt(event.x)
+                    dispatchArrows(event.x)
+                    touchHandler.postDelayed(arrowRepeatRunnable, 300)
+                    return true
                 }
+
                 if (touchDownRow == 3 && pressedNumberIndex in numberLabels.indices) {
-                    touchHandler.postDelayed(numberLongPress, ViewConfiguration.getLongPressTimeout().toLong())
-                }
-                if (touchDownRow == 6) {
-                    val keys = layout.rows[2]
-                    val hit = KeyboardStackGeometry.letterKeyIndexAtDp(
+                    pressedKeyId = numberLabels[pressedNumberIndex]
+                    val unitWidth = (measurement.letterKeyWidthDp * density).toFloat()
+                    val gap = (measurement.keySpacingDp * density).toFloat()
+                    val startX = (measurement.contentStartDp * density).toFloat()
+                    pressedKeyX = startX + pressedNumberIndex * (unitWidth + gap)
+                    pressedKeyY = (measurement.rowTopsDp[3] * density).toFloat()
+                    pressedKeyWidth = unitWidth
+                    pressedKeyHeight = (measurement.rowHeightsDp[3] * density).toFloat()
+                    touchHandler.postDelayed(keyLongPressRunnable, longPressTimeoutMs)
+                } else if (touchDownRow in 4..6) {
+                    val rowIndex = touchDownRow - 4
+                    val keys = layout.rows[rowIndex]
+                    val hitIndex = KeyboardStackGeometry.letterKeyIndexAtDp(
                         xDp = (event.x / density).toDouble(),
-                        row = 6,
+                        row = touchDownRow,
                         keys = keys,
                         measurement = measurement,
                         letterColumns = geometry.letterColumns
                     )
-                    if (hit == keys.size) {
+                    if (hitIndex in keys.indices) {
+                        val key = keys[hitIndex]
+                        pressedKeyId = if (shiftState.mode != ShiftMode.OFF || shifted) key.label.uppercase() else key.label
+                        val unitWidth = (measurement.letterKeyWidthDp * density).toFloat()
+                        val gap = (measurement.keySpacingDp * density).toFloat()
+                        val startX = (measurement.contentStartDp * density).toFloat()
+                        pressedKeyX = startX + hitIndex * (unitWidth + gap)
+                        pressedKeyY = (measurement.rowTopsDp[touchDownRow] * density).toFloat()
+                        pressedKeyWidth = unitWidth
+                        pressedKeyHeight = (measurement.rowHeightsDp[touchDownRow] * density).toFloat()
+                        touchHandler.postDelayed(keyLongPressRunnable, longPressTimeoutMs)
+                    } else if (touchDownRow == 6 && hitIndex == keys.size) {
                         touchHandler.postDelayed(deleteRepeat, 400)
+                    }
+                } else if (touchDownRow == 7) {
+                    if (pressedBottomKeyIndex == 2) pressedKeyId = ","
+                    if (pressedBottomKeyIndex == 4) pressedKeyId = "."
+                    if (pressedKeyId != null) {
+                        val gap = (measurement.keySpacingDp * density).toFloat()
+                        val startX = (measurement.contentStartDp * density).toFloat()
+                        val contentWidth = (measurement.contentWidthDp * density).toFloat()
+                        val unitWidth = (contentWidth - (bottomLabels.size - 1) * gap) / bottomWeightTotal
+                        var left = startX
+                        for (i in 0 until pressedBottomKeyIndex) {
+                            left += bottomRowWeights[i] * unitWidth + gap
+                        }
+                        pressedKeyX = left
+                        pressedKeyY = (measurement.rowTopsDp[7] * density).toFloat()
+                        pressedKeyWidth = bottomRowWeights[pressedBottomKeyIndex] * unitWidth
+                        pressedKeyHeight = (measurement.rowHeightsDp[7] * density).toFloat()
+                        touchHandler.postDelayed(keyLongPressRunnable, longPressTimeoutMs)
+                    } else if (resolveBottomRowLongPressAction(
+                            pressedBottomKeyIndex,
+                            isLongPress = true
+                        ) != null
+                    ) {
+                        touchHandler.postDelayed(
+                            imePickerLongPress,
+                            ViewConfiguration.getLongPressTimeout().toLong()
+                        )
                     }
                 }
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
-                if (touchDownRow == 7 &&
-                    (rowAtY(event.y) != 7 || bottomRowIndexAt(event.x) != pressedBottomKeyIndex)
-                ) {
-                    touchHandler.removeCallbacks(imePickerLongPress)
+                val slop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+                val dist = hypot(event.x - touchDownX, event.y - touchDownY)
+
+                if (touchDownRow == 8) {
+                    val newDir = arrowIndexAt(event.x)
+                    if (newDir != pressedArrowDirection) {
+                        touchHandler.removeCallbacks(arrowRepeatRunnable)
+                        pressedArrowDirection = newDir
+                        if (newDir >= 0) {
+                            dispatchArrows(event.x)
+                            touchHandler.postDelayed(arrowRepeatRunnable, 300)
+                        }
+                    }
                 }
-                touchHandler.removeCallbacks(deleteRepeat)
-                touchHandler.removeCallbacks(numberLongPress)
+
+                if (longPressPopup?.isShowing == true) {
+                    longPressPopup?.updateTouchPosition(event.rawX, event.rawY)
+                    popupManager.updateSelection(longPressPopup?.selectedIndex ?: -1)
+                } else {
+                    if (dist > slop) {
+                        touchHandler.removeCallbacks(keyLongPressRunnable)
+                        touchHandler.removeCallbacks(imePickerLongPress)
+                        touchHandler.removeCallbacks(deleteRepeat)
+                        touchHandler.removeCallbacks(arrowRepeatRunnable)
+                    }
+                }
                 return true
             }
             MotionEvent.ACTION_UP -> {
+                touchHandler.removeCallbacks(keyLongPressRunnable)
                 touchHandler.removeCallbacks(imePickerLongPress)
-                touchHandler.removeCallbacks(numberLongPress)
                 touchHandler.removeCallbacks(deleteRepeat)
+                touchHandler.removeCallbacks(arrowRepeatRunnable)
+                pressedArrowDirection = -1
+
+                if (longPressPopup?.isShowing == true) {
+                    val selected = longPressPopup?.selectCurrentAndDismiss()
+                    popupManager.dismiss()
+                    longPressTriggered = false
+                    if (selected != null) {
+                        inputTarget.sendText(selected)
+                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    }
+                    touchDownRow = -1
+                    pressedBottomKeyIndex = -1
+                    pressedKeyId = null
+                    return true
+                }
+
+                if (popupManager.isShowing) {
+                    val selected = popupManager.selectCurrentOption()
+                    popupManager.dismiss()
+                    longPressTriggered = false
+                    if (selected != null) {
+                        inputTarget.sendText(selected)
+                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    }
+                    touchDownRow = -1
+                    pressedBottomKeyIndex = -1
+                    pressedKeyId = null
+                    return true
+                }
+
                 if (!imePickerLongPressTriggered &&
+                    !longPressTriggered &&
                     touchDownRow >= 0 &&
                     touchDownRow == rowAtY(event.y)
                 ) {
@@ -639,15 +815,21 @@ class KeyboardView(
                 }
                 touchDownRow = -1
                 pressedBottomKeyIndex = -1
+                pressedKeyId = null
                 return true
             }
             MotionEvent.ACTION_CANCEL -> {
+                touchHandler.removeCallbacks(keyLongPressRunnable)
                 touchHandler.removeCallbacks(imePickerLongPress)
-                touchHandler.removeCallbacks(numberLongPress)
                 touchHandler.removeCallbacks(deleteRepeat)
+                touchHandler.removeCallbacks(arrowRepeatRunnable)
+                pressedArrowDirection = -1
+                dismissPopup()
                 touchDownRow = -1
                 pressedBottomKeyIndex = -1
+                pressedKeyId = null
                 imePickerLongPressTriggered = false
+                longPressTriggered = false
                 return true
             }
         }
@@ -725,9 +907,19 @@ class KeyboardView(
         )
         if (hitIndex in keys.indices) {
             val label = keys[hitIndex].label
-            inputTarget.sendText(if (shifted) label.uppercase() else label)
+            val isUppercase = shiftState.mode != ShiftMode.OFF || shifted
+            val charToSend = if (isUppercase) label.uppercase() else label.lowercase()
+            inputTarget.sendText(charToSend)
+            shiftState.handleLetterComposed()
+            invalidate()
         } else if (row == 6 && hitIndex == -1) {
-            shifted = !shifted
+            val selected = inputTarget.getSelectedText()
+            if (!selected.isNullOrEmpty() && shiftState.transformSelectedTextEnabled) {
+                val transformed = TextTransformUtils.nextTransformedText(selected)
+                inputTarget.replaceSelectedText(transformed)
+            } else {
+                shiftState.handleShiftTap(System.currentTimeMillis())
+            }
             invalidate()
         } else if (row == 6 && hitIndex == keys.size) {
             inputTarget.deleteBackward()
@@ -737,15 +929,35 @@ class KeyboardView(
     private fun dispatchBottomRow(x: Float) {
         when (bottomRowIndexAt(x)) {
             2 -> inputTarget.sendText(",")
-            3 -> inputTarget.commitSpace()
-            4 -> inputTarget.sendText(".")
-            5 -> inputTarget.commitEnter()
+            3 -> {
+                inputTarget.commitSpace()
+                if (shiftState.autoCapitalizeEnabled && inputTarget.shouldAutoCapitalize()) {
+                    shiftState.triggerAutoCapitalize()
+                }
+            }
+            4 -> {
+                inputTarget.sendText(".")
+                if (shiftState.autoCapitalizeEnabled && inputTarget.shouldAutoCapitalize()) {
+                    shiftState.triggerAutoCapitalize()
+                }
+            }
+            5 -> {
+                inputTarget.commitEnter()
+                if (shiftState.autoCapitalizeEnabled && inputTarget.shouldAutoCapitalize()) {
+                    shiftState.triggerAutoCapitalize()
+                }
+            }
         }
+        invalidate()
+    }
+
+    private fun arrowIndexAt(x: Float): Int {
+        val width = (measurement.contentWidthDp * density).coerceAtLeast(1.0)
+        return ((x - measurement.contentStartDp * density) / (width / 4f)).toInt().coerceIn(0, 3)
     }
 
     private fun dispatchArrows(x: Float) {
-        val width = (measurement.contentWidthDp * density).coerceAtLeast(1.0)
-        val index = ((x - measurement.contentStartDp * density) / (width / 4f)).toInt().coerceIn(0, 3)
+        val index = arrowIndexAt(x)
         when (index) {
             0 -> inputTarget.moveLeft()
             1 -> inputTarget.moveRight()
@@ -888,9 +1100,11 @@ class KeyboardView(
         val startX = (measurement.contentStartDp * density).toFloat()
         val gap = (measurement.keySpacingDp * density).toFloat()
         val unitWidth = (measurement.letterKeyWidthDp * density).toFloat()
+        val isUppercase = shiftState.mode != ShiftMode.OFF || shifted
         keys.forEachIndexed { index, key ->
             val left = startX + key.x.toFloat() * unitWidth + index * gap
-            drawKey(canvas, left, top, key.width.toFloat() * unitWidth, height, key.label)
+            val labelToDraw = if (isUppercase) key.label.uppercase() else key.label.lowercase()
+            drawKey(canvas, left, top, key.width.toFloat() * unitWidth, height, labelToDraw)
         }
     }
 
@@ -898,10 +1112,33 @@ class KeyboardView(
         val startX = (measurement.contentStartDp * density).toFloat()
         val gap = (measurement.keySpacingDp * density).toFloat()
         val unitWidth = (KeyboardStackGeometry.shiftLetterUnitWidthDp(measurement, geometry.letterColumns) * density).toFloat()
-        drawKey(canvas, startX, top, 1.5f * unitWidth, height, "⇧", true, geometry.iconSize)
+
+        val isShiftActive = shiftState.mode != ShiftMode.OFF || shifted
+        val shiftIcon = when (shiftState.mode) {
+            ShiftMode.OFF -> if (shifted) "⬆" else "⇧"
+            ShiftMode.ONE_SHOT -> "⬆"
+            ShiftMode.CAPS_LOCK -> "⇪"
+            ShiftMode.COMMAND_MODE -> "⌘"
+        }
+
+        drawKey(
+            canvas = canvas,
+            left = startX,
+            top = top,
+            keyWidth = 1.5f * unitWidth,
+            keyHeight = height,
+            label = shiftIcon,
+            function = true,
+            labelTextSizeSp = geometry.iconSize,
+            customBgColor = if (isShiftActive) accentColor else null,
+            customTextColor = if (isShiftActive) android.graphics.Color.WHITE else null
+        )
+
+        val isUppercase = isShiftActive
         keys.forEachIndexed { index, key ->
             val left = startX + key.x.toFloat() * unitWidth + (index + 1) * gap
-            drawKey(canvas, left, top, key.width.toFloat() * unitWidth, height, key.label)
+            val labelToDraw = if (isUppercase) key.label.uppercase() else key.label.lowercase()
+            drawKey(canvas, left, top, key.width.toFloat() * unitWidth, height, labelToDraw)
         }
         drawKey(
             canvas,
@@ -975,9 +1212,11 @@ class KeyboardView(
         keyHeight: Float,
         label: String,
         function: Boolean = false,
-        labelTextSizeSp: Double = tokens.typography.keyTextSize
+        labelTextSizeSp: Double = tokens.typography.keyTextSize,
+        customBgColor: Int? = null,
+        customTextColor: Int? = null
     ) {
-        keyPaint.color = if (function) functionColor else keyColor
+        keyPaint.color = customBgColor ?: if (function) functionColor else keyColor
         val radius = minOf(keyRadiusPx, keyHeight / 2f, keyWidth / 2f)
         canvas.drawRoundRect(
             left,
@@ -989,7 +1228,7 @@ class KeyboardView(
             keyPaint
         )
         if (label.isNotEmpty()) {
-            textPaint.color = keyTextColor
+            textPaint.color = customTextColor ?: keyTextColor
             val requestedPx = TypedValue.applyDimension(
                 TypedValue.COMPLEX_UNIT_SP,
                 labelTextSizeSp.toFloat(),
