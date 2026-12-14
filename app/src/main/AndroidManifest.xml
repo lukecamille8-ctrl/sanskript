@@ -34,6 +34,9 @@
             <meta-data
                 android:name="android.view.im"
                 android:resource="@xml/method" />
+            <meta-data
+                android:name="android.view.supportInlineSuggestions"
+                android:value="true" />
         </service>
     </application>
 
