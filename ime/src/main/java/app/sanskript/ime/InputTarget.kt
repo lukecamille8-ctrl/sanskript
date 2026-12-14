@@ -13,6 +13,18 @@ interface InputTarget {
 
     /** Commits one space to the active editor. */
     fun commitSpace(): Boolean
+
+    /** Moves the cursor left by one character. */
+    fun moveLeft(): Boolean
+
+    /** Moves the cursor right by one character. */
+    fun moveRight(): Boolean
+
+    /** Moves the cursor up one line. */
+    fun moveUp(): Boolean
+
+    /** Moves the cursor down one line. */
+    fun moveDown(): Boolean
 }
 
 /**
@@ -38,4 +50,16 @@ class InputConnectionTarget(
         if (enterAction()) true else sendText("\n")
 
     override fun commitSpace(): Boolean = sendText(" ")
+
+    override fun moveLeft(): Boolean =
+        inputConnection()?.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_DPAD_LEFT)) ?: false
+
+    override fun moveRight(): Boolean =
+        inputConnection()?.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_DPAD_RIGHT)) ?: false
+
+    override fun moveUp(): Boolean =
+        inputConnection()?.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_DPAD_UP)) ?: false
+
+    override fun moveDown(): Boolean =
+        inputConnection()?.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_DPAD_DOWN)) ?: false
 }

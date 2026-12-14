@@ -695,6 +695,7 @@ class KeyboardView(
             3 -> dispatchNumber(x)
             4, 5, 6 -> dispatchLetter(row, x)
             7 -> dispatchBottomRow(x)
+            8 -> dispatchArrows(x)
         }
     }
 
@@ -740,6 +741,17 @@ class KeyboardView(
             3 -> inputTarget.commitSpace()
             4 -> inputTarget.sendText(".")
             5 -> inputTarget.commitEnter()
+        }
+    }
+
+    private fun dispatchArrows(x: Float) {
+        val width = (measurement.contentWidthDp * density).coerceAtLeast(1.0)
+        val index = ((x - measurement.contentStartDp * density) / (width / 4f)).toInt().coerceIn(0, 3)
+        when (index) {
+            0 -> inputTarget.moveLeft()
+            1 -> inputTarget.moveRight()
+            2 -> inputTarget.moveUp()
+            3 -> inputTarget.moveDown()
         }
     }
 
