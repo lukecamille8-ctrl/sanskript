@@ -21,4 +21,5 @@
 - **Platform limitations**: Android reference API exposes the required `InputMethodService.Insets` fields and `TOUCHABLE_INSETS_REGION`; no API-level limitation was identified by documentation review. Runtime passthrough/resize and OEM behavior remain unverified; if an OEM fails, use the Stage 2 fallback in `docs/03_ARCHITECTURE.md §2` and mark SP01 `limited` with evidence.
 - **Registry status**: SP01 `in_progress` pending runtime verification; K04/UI01 `in_progress` pending keyboard-view integration; registry feature count remains 490.
 - **Next Steps**: 1) Integrate QWERTY geometry in the custom keyboard view (Slice 3). 2) Add `InputTarget` abstraction and the 10,000-character soak test (Slice 4). 3) Implement back hierarchy, IME switch, nav-bar color, and default theme (Slice 5); run the Slice 1 device checklist when emulators/devices are available.
+- **Handoff**: Stage 2 work paused after Slice 2 because SP01 runtime behavior cannot be verified without a device; see [HANDOFF.md](./HANDOFF.md).
 - **Open Blockers**: Human setup actions (`H-1` through `H-20`, `AUTH-H-1` through `AUTH-H-10` in `HUMAN_BLOCKERS.md`)
