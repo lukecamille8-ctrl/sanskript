@@ -2,10 +2,10 @@
 
 ## 1. SNAPSHOT
 - Date: 2026-12-14.
-- State: Stage 2 Slices 1–5 complete (host implementation + 33 JVM unit tests passing).
+- State: Stage 2 Slices 1–5 complete (host implementation + 50 JVM unit tests passing). Latest commit `1aa18ce` adds the owner-v1.4 keyboard polish: 7-icon tools row, dynamic glyph sizing with +10% ink, custom stroke family, icon-first bottom row (`#`, line Hub face, 1.2× return mark), and 1.9-unit Enter. Verified on a Pixel-class phone (720×1640 portrait), lint, and debug APK.
 - SDK: app `minSdk=26`, `targetSdk=37`.
-- Verification: `python tools\verify_project.py` reports `SUMMARY: PASS | tests=33, registry_features=490, violations=0`.
-- Push status: No git remote configured (`H-22` logged). Commits are local only.
+- Verification: `python tools\verify_project.py` reports `SUMMARY: PASS | tests=50, registry_features=490, violations=0`.
+- Push status: remote `origin` configured on `master`; pushed through `1aa18ce`. Commit `1aa18ce` includes `APPLE_HIG_MASTER_GUIDE.md`.
 
 ## 2. STAGE GATE TABLE (Stage 2)
 All Stage 2 host implementations completed and unit-tested; runtime device checks require H-13/H-21 execution by human.
