@@ -3,12 +3,12 @@
 ## 1. SNAPSHOT
 
 - Date: 2026-12-14.
-- State: Stage 2 (Frame), Slices 1–3 committed; Slice 1 device behavior remains unverified and Slice 3 is not yet wired into the IME service.
-- Implementation HEAD before this handoff update: `f1f2945 feat(keyboard-view): Stage 2 SLICE 3 KeyboardView geometry + measurement test [K01,K03,K04,K05,K06,UI01]`.
+- State: Stage 2 (Frame), Slices 1–4 committed; Slice 1 device behavior remains unverified and the new `InputTarget`/`:keyboard-view` renderer are not yet wired into the active IME service.
+- Implementation HEAD before this handoff update: `3ecd919 feat(ime): Stage 2 SLICE 4 InputTarget and input soak [SP08,K04,K05]`.
 - Toolchain: Java 21.0.13.1; Gradle 9.6.0; Kotlin Android plugin 2.2.10 (catalog; Gradle embedded Kotlin 2.3.21); AGP 9.5.3.
 - SDK: app `minSdk=26`, `targetSdk=37`.
 - Device/emulator: none attached when checked; `adb devices -l` output is included below.
-- Worktree was clean after the Slice 3 commit.
+- Worktree was clean after the Slice 4 commit.
 
 Evidence:
 
@@ -19,7 +19,7 @@ OUTPUT:
 
 COMMAND: git --no-pager log -1 --oneline
 OUTPUT:
-f1f2945 feat(keyboard-view): Stage 2 SLICE 3 KeyboardView geometry + measurement test [K01,K03,K04,K05,K06,UI01]
+3ecd919 feat(ime): Stage 2 SLICE 4 InputTarget and input soak [SP08,K04,K05]
 
 COMMAND: java -version
 OUTPUT:
@@ -56,9 +56,9 @@ Stage 2 gate wording is from `docs/06_BUILD_PLAN.md` §Stage 2.
 |---|---|---|---|
 | IME window spike: overlay, both insets, touch region, host passthrough | PARTIAL | `SanskriptIME.onComputeInsets` sets both insets and `TOUCHABLE_INSETS_REGION`; `KeyboardView.fillTouchableRegion` sets the region. Runtime behavior is NOT RUN because `adb devices -l` listed no devices. | SP01 |
 | Install/select and type in Chrome, Notes, WhatsApp, and Termux | UNVERIFIED | No device/emulator. The debug APK assembles; no install or app interaction was run. | SP01 |
-| Nine rows rendered from QWERTY JSON; 3 phone sizes and tablet | PARTIAL | `:keyboard-view` now contains a custom nine-row renderer using parsed `KeyboardLayout` letter rows, theme tokens, and pure-JVM measurement tests. It is not connected to `SanskriptIME`; no screenshot, 600dp/tablet, or device rendering test was run. | K01, K03–K06, UI01 |
+| Nine rows rendered from QWERTY JSON; 3 phone sizes and tablet | PARTIAL | `:keyboard-view` contains a themed nine-row renderer, layout-based key hit handling, and pure-JVM geometry tests. It is not connected to `SanskriptIME`; no screenshot, 600dp/tablet, or device rendering test was run. | K01, K03–K06, UI01 |
 | Basic text, Space, Backspace, Enter, Shift; secure/field adaptation | PARTIAL | Slice 1 handles characters, Space, Backspace, and Enter in code. Shift and field adaptation are not implemented. Device input was not tested. | K01–K06, K10 |
-| `InputTarget` abstraction and 10,000-character no-loss soak | MISSING | No `InputTarget` abstraction or soak test exists yet. | SP08 |
+| `InputTarget` abstraction and 10,000-character no-loss soak | PARTIAL | `:ime` defines `InputTarget` and an `InputConnectionTarget` adapter; the test fake verifies mixed text/space/enter/delete ordering and 10,000 received characters with the expected 100 deletes. The adapter is not yet wired into the active app service. | SP08 |
 | Back hierarchy, IME switch, nav-bar matching/edge-to-edge, default theme | MISSING | No implementation or device evidence for these Stage 2 items. | K07, K08, K30 |
 | Icon-first rows, 24dp glyphs and 48dp targets | PARTIAL | The module renderer draws toolbar/editorial glyphs from theme sizes, but it does not yet use the icon catalog, expose touch targets, or implement accessibility descriptions. | IC01, IC05 |
 | S-Panel shell and overlay region | PARTIAL | Slice 1 draws a token-colored panel rectangle; no S-Panel shell/module UI exists. | SP01, SP02 |
@@ -72,7 +72,7 @@ Module purposes are from `docs/03_ARCHITECTURE.md` §3. Source counts are from a
 | Gradle module | Purpose | Current implementation |
 |---|---|---|
 | `:app` | Companion app and current IME service/view | Real code; 29 main-source/resource files. |
-| `:ime` | IME lifecycle, insets, `InputTarget` routing | Placeholder; 0 main files. Current service is under `:app`. |
+| `:ime` | IME lifecycle, insets, `InputTarget` routing | Real code; one Kotlin source file defines the platform-free `InputTarget` and Android `InputConnectionTarget` adapter. Current service is still under `:app`; adapter is not wired there. |
 | `:keyboard-view` | Renderer, touch engine, arbiter, popups | Real code; one custom nine-row `View` and pure geometry helper. Not integrated into the `:app` IME service. |
 | `:keyboard-layouts` | Layout JSON/parser/geometry | Real Slice 2 code and asset; 2 main files. |
 | `:actions` | Action registry | Real code; 4 main files. |
@@ -106,14 +106,14 @@ Module           File                                                      Tests
 actions          TEST-app.sanskript.actions.ActionRegistryTest.xml             3        0      0
 app              TEST-app.sanskript.keyboard.ExampleUnitTest.xml               1        0      0
 keyboard-layouts TEST-app.sanskript.keyboardlayouts.KeyboardLayoutTest.xml     3        0      0
-keyboard-view   TEST-app.sanskript.keyboardview.KeyboardStackGeometryTest.xml  3        0      0
+keyboard-view   TEST-app.sanskript.keyboardview.KeyboardStackGeometryTest.xml  6        0      0
 lint-rules       TEST-app.sanskript.lint.SanskriptIssueRegistryTest.xml        1        0      0
 network          TEST-app.sanskript.network.NetworkGateTest.xml                3        0      0
 theme            TEST-app.sanskript.theme.ThemeContrastTest.xml                3        0      0
 theme            TEST-app.sanskript.theme.ThemeSchemaTest.xml                  4        0      0
 ```
 
-Total: 21 JVM tests, 0 failures, 0 errors. The three Slice 3 tests assert exact stack heights for all four presets and letter-key widths at 411dp and 360dp. Not covered: Canvas output, service integration, 600dp/tablet layout, runtime IME inset/touch behavior, OEM behavior, `InputTarget`, host editor compatibility, the 10k soak, or stage-gate frame budgets. No connected Android tests were run.
+Total: 24 JVM tests, 0 failures, 0 errors. Three Slice 3 tests assert exact stack heights for all four presets and letter-key widths at 411dp and 360dp. Three Slice 4 tests verify fake operation order, empty-delete rejection, and a 10,000-character mixed-input sequence with 100 intentional deletes and exact ordered commits. Not covered: Canvas output/touch handling on device, service integration, 600dp/tablet layout, runtime IME inset/touch behavior, OEM behavior, host editor compatibility, or stage-gate frame budgets. No connected Android tests were run.
 
 Verifier output:
 
@@ -123,23 +123,24 @@ OUTPUT:
 [INFO] Starting verification tool verify_project.py
 [INFO] Running gradlew test...
 [PASS] Gradle test execution succeeded
-[PASS] Test suite passed successfully: total tests=21
+[PASS] Test suite passed successfully: total tests=24
 [PASS] Registry count check: found 490 feature rows in docs/02_FEATURE_REGISTRY.md
 [PASS] Secrets scan passed: no hardcoded secrets found in src/main/**/*.kt
 [PASS] Permissions scan passed: no forbidden permissions/services found in AndroidManifest.xml files
 [PASS] Registry count matches or exceeds baseline (490 >= 490)
-SUMMARY: PASS | tests=21, registry_features=490, violations=0
+SUMMARY: PASS | tests=24, registry_features=490, violations=0
 ```
 
-Slice 3 targeted validation:
+Slice 4 targeted validation:
 
 ```text
-COMMAND: .\gradlew.bat :keyboard-view:testDebugUnitTest :keyboard-view:lintDebug :app:lintDebug :app:assembleDebug
+COMMAND: .\gradlew.bat :ime:compileDebugKotlin :keyboard-view:testDebugUnitTest :keyboard-view:lintDebug :app:lintDebug :app:assembleDebug
 OUTPUT:
+> Task :ime:compileDebugKotlin
 > Task :keyboard-view:testDebugUnitTest
 > Task :keyboard-view:lintDebug
-BUILD SUCCESSFUL in 17s
-122 actionable tasks: 17 executed, 105 up-to-date
+BUILD SUCCESSFUL in 21s
+154 actionable tasks: 33 executed, 5 from cache, 116 up-to-date
 ```
 
 ## 5. DECISIONS MADE
@@ -148,6 +149,7 @@ BUILD SUCCESSFUL in 17s
 - Slice 1 uses a custom Android `View` and `:theme` tokens; it does not use Compose in the keyboard.
 - Slice 2 uses `kotlinx-serialization-json` 1.9.0 and adds a QWERTY letter-row asset with geometry-derived neighbor IDs.
 - Slice 3 adds a custom `:keyboard-view` renderer and theme-owned keyboard geometry tokens. Geometry is isolated in a pure-JVM helper; no Robolectric dependency was added.
+- Slice 4 adds a pure `InputTarget` interface and `InputConnectionTarget` adapter in `:ime`; `:keyboard-view` routes rendered letter, number, space, delete, punctuation, and enter taps through the abstraction. The active `SanskriptIME` service remains on the Slice 1 spike until its planned replacement.
 - No deviation from `docs/09_DECISIONS_AND_ERRATA.md` was identified and no new ADR was recorded. No Android API limitation was established from the API reference; runtime compatibility remains UNVERIFIED.
 
 ## 6. TRAPS & GOTCHAS
@@ -162,7 +164,7 @@ BUILD SUCCESSFUL in 17s
 
 1. **High:** SP01 resize/passthrough behavior is not verified on API 26, 34, latest, or OEM devices.
 2. **High:** The nine-row `:keyboard-view` renderer is not connected to `SanskriptIME`; Canvas appearance, tap targets, accessibility, and device rendering remain unverified.
-3. **High:** `InputTarget` and the 10,000-character soak test are missing.
+3. **High:** `InputTarget` and its 10,000-character soak are implemented and unit-tested, but the adapter and new renderer are not wired into the active IME service; the soak does not exercise Android `InputConnection`.
 4. **High:** IME switch, Back hierarchy, nav-bar color/edge-to-edge, and field adaptation are missing.
 5. **Medium:** 3-phone-size/tablet layouts, RTL, font scaling, TalkBack, and frame-budget checks are unverified.
 6. **Medium:** Slice 2 tests cover the QWERTY asset, geometry, adjacent keys, duplicate IDs, and zero width; malformed JSON and asset-loading behavior are not separately tested.
@@ -171,10 +173,10 @@ BUILD SUCCESSFUL in 17s
 ## 8. NEXT 5 TASKS
 
 1. **Run SP01 device checklist.** Use the checklist in `PROGRESS.md` on API 26, API 34, latest stable emulator, and the H-13 physical-device matrix. Update `PROGRESS.md`; create/update `docs/PLATFORM_LIMITATIONS.md` only if a tested platform limitation is found. Acceptance: taps outside the declared region reach the host, panel/keys remain IME-touchable, and host resize behavior is recorded. IDs: SP01, H-13.
-2. **Load QWERTY off the main thread and integrate the renderer.** Add an asset repository/worker and wire the library into `app/build.gradle.kts`, `SanskriptIME.kt`, and `:keyboard-view`. Acceptance: test loader results, prove no disk I/O or JSON parse occurs on the main thread, and verify service-level rendering. IDs: K01, K04, UI01.
-3. **Add input abstraction and soak coverage.** Create the `InputTarget` API in `ime/src/main/` and focused tests in `ime/src/test/`; wire host edits through it. Acceptance: 10,000-character insert/delete test has zero loss and no user text is logged. ID: SP08.
-4. **Complete Stage 2 interactions.** Update `SanskriptIME.kt`, manifest/resources, and tests for Back hierarchy, IME switch, nav-bar match/edge-to-edge, and default theme. Acceptance: focused tests and runtime checks where devices are available. IDs: K07, K08, K30.
-5. **Complete the Stage 2 device/app gate.** Run the H-13 device checklist and Stage 2 gate from `docs/06_BUILD_PLAN.md`; update registry/progress honestly, and do not enter Stage 3 until green. Acceptance: all gate checks have evidence and all remaining limitations are documented. IDs: SP01, H-13, Stage 2 gate IDs.
+2. **Complete Slice 5 service replacement.** Replace the Slice 1 view in `SanskriptIME.kt` with `:keyboard-view`, load QWERTY away from the main thread, and supply `InputConnectionTarget` with the active connection and editor-action callback. Acceptance: service-level text/space/delete/enter routing and main-thread parsing checks. IDs: SP08, K01, K04, K05.
+3. **Complete Stage 2 interactions.** Update `SanskriptIME.kt`, manifest/resources, and tests for Back hierarchy, IME switch, nav-bar match/edge-to-edge, and default theme. Acceptance: focused tests and runtime checks where devices are available. IDs: K07, K08, K30.
+4. **Run the SP01 device checklist.** Use the checklist in `PROGRESS.md` on API 26, API 34, latest stable emulator, and the H-13 physical-device matrix. Acceptance: record host resize and touch passthrough behavior. IDs: SP01, H-13.
+5. **Complete the Stage 2 device/app gate.** Run the Stage 2 gate from `docs/06_BUILD_PLAN.md`; update registry/progress honestly, and do not enter Stage 3 until green. Acceptance: all gate checks have evidence and all remaining limitations are documented. IDs: SP01, K31, Stage 2 gate IDs.
 
 ## 9. DO-NOT-DO LIST
 
