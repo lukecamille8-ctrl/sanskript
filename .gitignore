@@ -25,3 +25,14 @@ build/
 # Verifier output (regenerated every run)
 VERIFY_REPORT.txt
 
+tasks.json
+tasks.tmp
+ACTIVITY.log
+tools/.locks/
+VERIFY_REPORT.txt
+autopilot_logs/
+autopilot_prompt.md
+reports/
+STOP
+HUMAN_BLOCKERS.md
+tools/autopilot.json
