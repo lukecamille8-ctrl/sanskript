@@ -21,3 +21,7 @@ build/
 .idea/
 *.iml
 
+
+# Verifier output (regenerated every run)
+VERIFY_REPORT.txt
+
