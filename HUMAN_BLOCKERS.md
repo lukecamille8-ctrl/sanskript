@@ -21,7 +21,7 @@ H-18 | Crash-reporting/telemetry vendor choice & consent wording | Blocks: PR03 
 H-19 | Provide/host model & language-pack downloads (Play Asset Delivery is default; CDN if self-hosted) | Blocks: LG07 | Agent meanwhile: PAD
 H-20 | Emergency-call and call-feature legal disclaimers sign-off | Blocks: DL01 | Agent meanwhile: Dialer-only default
 AUTH-H-1 | Firebase project: enable Auth and add Android app with all SHA-1/SHA-256 (debug, release, Play App Signing) | Blocks: AU01–AU03 | Agent meanwhile: FakeIdentityService
-AUTH-H-2 | Google Cloud OAuth consent screen + Web client ID | Blocks: Google sign-in | Agent meanwhile: FakeIdentityService
+AUTH-H-2 | Google Cloud OAuth consent screen + Web client ID | Blocks: Google sign-in | Agent Ministry | FakeIdentityService
 AUTH-H-3 | Microsoft Entra registration + client ID/secret (Firebase) and/or MSAL config JSON + signature hash | Blocks: Microsoft sign-in | Agent meanwhile: Stub
 AUTH-H-4 | Apple Developer: App ID, Services ID, key, return URL, team ID -> Firebase | Blocks: Apple sign-in | Agent meanwhile: Stub
 AUTH-H-5 | Choose account-linking policy | Blocks: AU04 | Agent meanwhile: Account linking state machine
@@ -31,4 +31,3 @@ AUTH-H-8 | Test accounts (Google, Microsoft personal + work, Apple ID) | Blocks:
 AUTH-H-9 | Verification of any sensitive Google scopes (Drive) | Blocks: XD01 cloud backup | Agent meanwhile: File export/import backup
 AUTH-H-10 | Branding assets approval for login buttons | Blocks: Release | Agent meanwhile: Standard system assets
 H-21 | Approve installing the updated Sanskript debug APK on the connected Xiaomi device | The Android install approval was canceled, so the new keyboard appearance and navigation inset cannot be inspected on-device | Unlock the phone, approve the pending Sanskript debug update if Android prompts, then reopen the Sanskript test field without typing | K01, K03–K06, K30, UI01, SP01 | Host-side tests/builds; do not retry or bypass the approval prompt
-H-22 | Configure the Git remote for this repository | No remote URL is configured, so the Stage 2 commits cannot be pushed or synced; only the repository owner can provide/confirm the authorized remote | Provide the repository URL, then run `git remote add origin <url>` and `git push -u origin master` | Stage 2 Slice 5 synchronization | Commits remain local; do not guess a remote or publish to an unapproved repository
