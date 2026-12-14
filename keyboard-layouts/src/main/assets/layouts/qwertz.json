@@ -1,0 +1,49 @@
+{
+  "id": "qwertz",
+  "name": "QWERTZ",
+  "script": "Latin",
+  "direction": "ltr",
+  "rows": [
+    {
+      "keys": [
+        {"id":"q","label":"q","x":0,"y":0,"w":1,"h":1,"longPress":["1"]},
+        {"id":"w","label":"w","x":1,"y":0,"w":1,"h":1,"longPress":["2"]},
+        {"id":"e","label":"e","x":2,"y":0,"w":1,"h":1,"longPress":["3"],"accents":["é","è","ê","ë"]},
+        {"id":"r","label":"r","x":3,"y":0,"w":1,"h":1,"longPress":["4"]},
+        {"id":"t","label":"t","x":4,"y":0,"w":1,"h":1,"longPress":["5"]},
+        {"id":"z","label":"z","x":5,"y":0,"w":1,"h":1,"longPress":["6"]},
+        {"id":"u","label":"u","x":6,"y":0,"w":1,"h":1,"longPress":["7"],"accents":["ú","ù","û","ü"]},
+        {"id":"i","label":"i","x":7,"y":0,"w":1,"h":1,"longPress":["8"],"accents":["í","ì","î","ï"]},
+        {"id":"o","label":"o","x":8,"y":0,"w":1,"h":1,"longPress":["9"],"accents":["ó","ò","ô","ö"]},
+        {"id":"p","label":"p","x":9,"y":0,"w":1,"h":1,"longPress":["0"]}
+      ]
+    },
+    {
+      "keys": [
+        {"id":"a","label":"a","x":0.5,"y":1,"w":1,"h":1,"accents":["á","à","â","ä","å"]},
+        {"id":"s","label":"s","x":1.5,"y":1,"w":1,"h":1},
+        {"id":"d","label":"d","x":2.5,"y":1,"w":1,"h":1},
+        {"id":"f","label":"f","x":3.5,"y":1,"w":1,"h":1},
+        {"id":"g","label":"g","x":4.5,"y":1,"w":1,"h":1},
+        {"id":"h","label":"h","x":5.5,"y":1,"w":1,"h":1},
+        {"id":"j","label":"j","x":6.5,"y":1,"w":1,"h":1},
+        {"id":"k","label":"k","x":7.5,"y":1,"w":1,"h":1},
+        {"id":"l","label":"l","x":8.5,"y":1,"w":1,"h":1}
+      ]
+    },
+    {
+      "keys": [
+        {"id":"y","label":"y","x":1.5,"y":2,"w":1,"h":1},
+        {"id":"x","label":"x","x":2.5,"y":2,"w":1,"h":1},
+        {"id":"c","label":"c","x":3.5,"y":2,"w":1,"h":1,"accents":["ç"]},
+        {"id":"v","label":"v","x":4.5,"y":2,"w":1,"h":1},
+        {"id":"b","label":"b","x":5.5,"y":2,"w":1,"h":1},
+        {"id":"n","label":"n","x":6.5,"y":2,"w":1,"h":1,"accents":["ñ"]},
+        {"id":"m","label":"m","x":7.5,"y":2,"w":1,"h":1}
+      ]
+    }
+  ],
+  "punctuationPopup": [",", ".", "?", "!", ";", ":", "'", "\""],
+  "numberSystem": "latin",
+  "spacing": 4
+}

@@ -1,0 +1,50 @@
+{
+  "id": "colemak",
+  "name": "Colemak",
+  "script": "Latin",
+  "direction": "ltr",
+  "rows": [
+    {
+      "keys": [
+        {"id":"q","label":"q","x":0,"y":0,"w":1,"h":1,"longPress":["1"]},
+        {"id":"w","label":"w","x":1,"y":0,"w":1,"h":1,"longPress":["2"]},
+        {"id":"f","label":"f","x":2,"y":0,"w":1,"h":1,"longPress":["3"]},
+        {"id":"p","label":"p","x":3,"y":0,"w":1,"h":1,"longPress":["4"]},
+        {"id":"g","label":"g","x":4,"y":0,"w":1,"h":1,"longPress":["5"]},
+        {"id":"j","label":"j","x":5,"y":0,"w":1,"h":1,"longPress":["6"]},
+        {"id":"l","label":"l","x":6,"y":0,"w":1,"h":1,"longPress":["7"]},
+        {"id":"u","label":"u","x":7,"y":0,"w":1,"h":1,"longPress":["8"],"accents":["ú","ù","û","ü"]},
+        {"id":"y","label":"y","x":8,"y":0,"w":1,"h":1,"longPress":["9"]},
+        {"id":";","label":";","x":9,"y":0,"w":1,"h":1,"longPress":["0"]}
+      ]
+    },
+    {
+      "keys": [
+        {"id":"a","label":"a","x":0.5,"y":1,"w":1,"h":1,"accents":["á","à","â","ä","å"]},
+        {"id":"r","label":"r","x":1.5,"y":1,"w":1,"h":1},
+        {"id":"s","label":"s","x":2.5,"y":1,"w":1,"h":1},
+        {"id":"t","label":"t","x":3.5,"y":1,"w":1,"h":1},
+        {"id":"d","label":"d","x":4.5,"y":1,"w":1,"h":1},
+        {"id":"h","label":"h","x":5.5,"y":1,"w":1,"h":1},
+        {"id":"n","label":"n","x":6.5,"y":1,"w":1,"h":1,"accents":["ñ"]},
+        {"id":"e","label":"e","x":7.5,"y":1,"w":1,"h":1,"accents":["é","è","ê","ë"]},
+        {"id":"i","label":"i","x":8.5,"y":1,"w":1,"h":1,"accents":["í","ì","î","ï"]},
+        {"id":"o","label":"o","x":9.5,"y":1,"w":1,"h":1,"accents":["ó","ò","ô","ö"]}
+      ]
+    },
+    {
+      "keys": [
+        {"id":"z","label":"z","x":1.5,"y":2,"w":1,"h":1},
+        {"id":"x","label":"x","x":2.5,"y":2,"w":1,"h":1},
+        {"id":"c","label":"c","x":3.5,"y":2,"w":1,"h":1,"accents":["ç"]},
+        {"id":"v","label":"v","x":4.5,"y":2,"w":1,"h":1},
+        {"id":"b","label":"b","x":5.5,"y":2,"w":1,"h":1},
+        {"id":"k","label":"k","x":6.5,"y":2,"w":1,"h":1},
+        {"id":"m","label":"m","x":7.5,"y":2,"w":1,"h":1}
+      ]
+    }
+  ],
+  "punctuationPopup": [",", ".", "?", "!", ";", ":", "'", "\""],
+  "numberSystem": "latin",
+  "spacing": 4
+}
