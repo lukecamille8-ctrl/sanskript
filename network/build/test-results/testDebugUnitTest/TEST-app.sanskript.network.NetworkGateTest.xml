@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="app.sanskript.network.NetworkGateTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-14T12:28:12.276Z" hostname="DESKTOP-1C13P76" time="0.041">
-  <properties/>
-  <testcase name="offlineMode_blocksEgress_andLogsDeniedEntryWithoutPayload" classname="app.sanskript.network.NetworkGateTest" time="0.024"/>
-  <testcase name="restrictedSensitiveFieldMode_blocksEgress" classname="app.sanskript.network.NetworkGateTest" time="0.001"/>
-  <testcase name="cloudAssistedMode_allowedFeature_executesAndLogsOkEntry" classname="app.sanskript.network.NetworkGateTest" time="0.003"/>
-  <system-out><![CDATA[]]></system-out>
-  <system-err><![CDATA[]]></system-err>
-</testsuite>

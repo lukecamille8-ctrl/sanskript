@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="app.sanskript.theme.ThemeContrastTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-14T12:21:13.637Z" hostname="DESKTOP-1C13P76" time="0.045">
-  <properties/>
-  <testcase name="lowContrastTheme_failsValidation" classname="app.sanskript.theme.ThemeContrastTest" time="0.033"/>
-  <testcase name="defaultGraphiteTheme_contrastPasses" classname="app.sanskript.theme.ThemeContrastTest" time="0.002"/>
-  <testcase name="calculateContrast_accurateValues" classname="app.sanskript.theme.ThemeContrastTest" time="0.001"/>
-  <system-out><![CDATA[]]></system-out>
-  <system-err><![CDATA[]]></system-err>
-</testsuite>
