@@ -726,7 +726,6 @@ class KeyboardView(
         if (hitIndex in keys.indices) {
             val label = keys[hitIndex].label
             inputTarget.sendText(if (shifted) label.uppercase() else label)
-            if (shifted && !capsLock) shifted = false
         } else if (row == 6 && hitIndex == -1) {
             shifted = !shifted
             invalidate()
