@@ -179,7 +179,8 @@ class TouchLayout(
          */
         fun fromRows(id: String, rows: List<Row>): TouchLayout {
             val keys = rows.flatMapIndexed { rowIndex, row ->
-                row.labels.mapIndexed { column, char ->
+                row.labels.mapIndexedNotNull { column, char ->
+                    if (!char.isLetter()) return@mapIndexedNotNull null
                     TouchKey(
                         char = char,
                         x = row.startX + column,

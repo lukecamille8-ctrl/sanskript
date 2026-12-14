@@ -82,24 +82,28 @@ class GlideDecoder(
         require(count >= 2) { "count must be at least 2" }
         if (path.isEmpty()) return emptyList()
         if (path.size == 1) return List(count) { path.first() }
-        val cumulative = DoubleArray(path.size)
-        for (i in 1 until path.size) {
-            cumulative[i] = cumulative[i - 1] + distance(path[i - 1], path[i])
+        val filtered = path.filterIndexed { index, point ->
+            index == 0 || distance(point, path[index - 1]) > MIN_PATH_LENGTH
+        }
+        if (filtered.size == 1) return List(count) { filtered.first() }
+        val cumulative = DoubleArray(filtered.size)
+        for (i in 1 until filtered.size) {
+            cumulative[i] = cumulative[i - 1] + distance(filtered[i - 1], filtered[i])
         }
         val total = cumulative.last()
-        if (total <= MIN_PATH_LENGTH) return List(count) { path.first() }
+        if (total <= MIN_PATH_LENGTH) return List(count) { filtered.first() }
         val result = ArrayList<GlidePoint>(count)
         var segment = 0
         for (i in 0 until count) {
             val target = total * i / (count - 1).toDouble()
-            while (segment < path.size - 2 && cumulative[segment + 1] < target) segment++
+            while (segment < filtered.size - 2 && cumulative[segment + 1] < target) segment++
             val startLength = cumulative[segment]
             val segmentLength = cumulative[segment + 1] - startLength
             val fraction = if (segmentLength <= MIN_PATH_LENGTH) 0.0 else (target - startLength) / segmentLength
             result.add(
                 GlidePoint(
-                    x = path[segment].x + (path[segment + 1].x - path[segment].x) * fraction,
-                    y = path[segment].y + (path[segment + 1].y - path[segment].y) * fraction
+                    x = filtered[segment].x + (filtered[segment + 1].x - filtered[segment].x) * fraction,
+                    y = filtered[segment].y + (filtered[segment + 1].y - filtered[segment].y) * fraction
                 )
             )
         }

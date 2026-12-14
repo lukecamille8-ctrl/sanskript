@@ -71,6 +71,15 @@ class MistakeMemory(private val maxEntries: Int = DEFAULT_MAX_ENTRIES) {
     /** Returns the stored record for a touch pattern, for diagnostics and tests. */
     fun entryFor(layoutId: String, touchKeys: String): Entry? = lru[patternKey(layoutId, touchKeys)]
 
+    /**
+     * Returns the remembered correction when the pattern has been confirmed at least
+     * [MIN_REPEAT_COUNT] times, enabling the decoder's constant-time fast path.
+     */
+    fun preferredCorrection(layoutId: String, touchKeys: String): String? {
+        val entry = lru[patternKey(layoutId, touchKeys)] ?: return null
+        return if (entry.count >= MIN_REPEAT_COUNT) entry.correction else null
+    }
+
     /** All stored entries, ordered most-recently-used first. */
     fun entries(): List<Entry> = lru.values.toList().asReversed()
 
@@ -131,6 +140,7 @@ class CorrectionLock {
 
     private var lastApplied: Applied? = null
     private val lockedPairs = HashSet<Pair<String, String>>()
+    private val lockedWords = HashSet<String>()
 
     /** Most recent applied correction, or null. */
     val last: Applied? get() = lastApplied
@@ -172,6 +182,7 @@ class CorrectionLock {
             return null
         }
         lockedPairs.add(applied.original to applied.corrected)
+        lockedWords.add(applied.original)
         return applied.original
     }
 
@@ -182,10 +193,17 @@ class CorrectionLock {
     fun isLocked(original: String, corrected: String): Boolean =
         (original.lowercase() to corrected.lowercase()) in lockedPairs
 
+    /**
+     * True when [original] was restored by an undo and must not be auto-corrected to a
+     * different word while the user is still composing it.
+     */
+    fun isWordLocked(original: String): Boolean = original.lowercase() in lockedWords
+
     /** Clears all session locks and pending state. */
     fun clear() {
         lastApplied = null
         lockedPairs.clear()
+        lockedWords.clear()
     }
 
     companion object {

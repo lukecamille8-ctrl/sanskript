@@ -25,7 +25,7 @@ enum class AutocorrectMode(
     CONSERVATIVE(2, 0.6, 1.2, 0.35, true, true),
 
     /** Default: two-key slips allowed with solid dictionary/LM support. */
-    BALANCED(3, 1.15, 0.6, 0.10, true, true),
+    BALANCED(3, 1.15, 0.6, 0.05, true, true),
 
     /** Widest edits and lowest margins. */
     AGGRESSIVE(4, 2.6, 0.2, 0.03, true, true);

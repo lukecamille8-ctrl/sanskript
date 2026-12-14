@@ -124,8 +124,10 @@ class TouchModel(
         offsets.clear()
     }
 
-    private data class Offset(val x: Double, val y: Double) {
+    /** Invisible learned touch offset in key units. */
+    data class Offset(val x: Double, val y: Double) {
         companion object {
+            /** No learned offset. */
             val ZERO = Offset(0.0, 0.0)
         }
     }

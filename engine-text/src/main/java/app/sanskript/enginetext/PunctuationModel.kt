@@ -69,7 +69,7 @@ class PunctuationModel(
         if (tokens.drop(1).any { it.lowercase() in QUESTION_AUXILIARIES }) question += 0.5
         if (lastWord in QUESTION_AUXILIARIES) question += 0.8
         if (trimmed.endsWith("?")) question += 1.0
-        if (firstWord in EXCLAMATION_STARTERS) exclamation += 1.5
+        if (firstWord in EXCLAMATION_STARTERS) exclamation += 2.2
         if (lastWord in EXCLAMATION_STARTERS) exclamation += 1.2
 
         val expPeriod = exp(period)
@@ -83,8 +83,8 @@ class PunctuationModel(
             '?' to expQuestion / total,
             '!' to expExclamation / total
         )
-        val topMark = probabilities.maxByOrNull { it.value }?.key ?: '.'
-        val topProbability = max(probabilities.values)
+        val topMark = probabilities.entries.maxByOrNull { it.value }?.key ?: '.'
+        val topProbability = probabilities.values.maxOrNull() ?: 0.0
         val chipVisible = topProbability >= threshold
         val shouldAutoInsert = autoInsertEnabled &&
             topProbability >= AUTO_INSERT_FLOOR &&
@@ -132,7 +132,8 @@ class PunctuationModel(
             "and", "but", "or", "so", "because", "however", "although", "while", "if", "then"
         )
         private val EXCLAMATION_STARTERS = setOf(
-            "wow", "hey", "yay", "oh", "ah", "awesome", "amazing", "congratulations", "congrats"
+            "wow", "hey", "yay", "oh", "ah", "awesome", "amazing", "congratulations",
+            "congrats", "great", "perfect"
         )
     }
 }
