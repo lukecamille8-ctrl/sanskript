@@ -11,6 +11,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowInsets
+import android.view.WindowManager
 import app.sanskript.ime.InputTarget
 import app.sanskript.keyboardlayouts.KeyboardLayout
 import app.sanskript.keyboardlayouts.LayoutKey
@@ -32,78 +33,163 @@ enum class KeyboardPreset {
  * @property stackHeightDp Total height for the selected preset based on screen height ratio.
  * @property letterKeyWidthDp Letter-key width after padding and gaps.
  * @property rowTopsDp Top positions for each of the nine rows.
+ * @property rowHeightsDp Measured heights for each of the nine rows (0.0 when hidden).
  * @property visibleRows Row indexes visible in the selected preset.
+ * @property handleStripHeightDp Scaled handle-strip height.
+ * @property sidePaddingDp Scaled horizontal side padding.
+ * @property keySpacingDp Scaled horizontal gap between keys.
+ * @property bottomPaddingDp Scaled bottom padding after the last visible row.
+ * @property contentStartDp Horizontal start offset inside left window insets and side padding.
+ * @property contentWidthDp Drawable horizontal span inside window insets and side padding.
+ * @property verticalScale Vertical scale factor applied relative to baseline theme geometry.
+ * @property isLandscape Whether the keyboard was measured in a landscape container.
  */
 data class KeyboardStackMeasurement(
     val stackHeightDp: Double,
     val letterKeyWidthDp: Double,
     val rowTopsDp: List<Double>,
-    val visibleRows: List<Int>
+    val rowHeightsDp: List<Double>,
+    val visibleRows: List<Int>,
+    val handleStripHeightDp: Double,
+    val sidePaddingDp: Double,
+    val keySpacingDp: Double,
+    val bottomPaddingDp: Double,
+    val contentStartDp: Double,
+    val contentWidthDp: Double,
+    val verticalScale: Double,
+    val isLandscape: Boolean
 )
 
-/** Pure geometry calculations shared by measurement and its JVM tests using relative proportions and dynamic height ratios. */
+/** Pure geometry and touch hit-test calculations shared by measurement and JVM tests. */
 object KeyboardStackGeometry {
-    /** Measures the 9-row stack for a width, height, and preset using dynamic height ratios and relative proportions (agent_spec.yaml). */
-    fun measure(widthDp: Double, heightDp: Double = 0.0, preset: KeyboardPreset, tokens: ThemeTokens): KeyboardStackMeasurement {
-        require(widthDp.isFinite() && widthDp > 0.0) { "widthDp must be finite and positive" }
+    /** Android minimum accessible touch target dimension in dp. */
+    const val MIN_TOUCH_TARGET_DP = 48.0
 
-        val baseStackHeight = if (heightDp > 0.0) {
-            when (preset) {
-                KeyboardPreset.COMFORT -> heightDp * 0.38
-                KeyboardPreset.BALANCED -> heightDp * 0.35
-                KeyboardPreset.MINIMAL -> heightDp * 0.31
-                KeyboardPreset.FOCUS -> heightDp * 0.27
-            }
-        } else {
-            val geometry = tokens.keyboardGeometry
-            val hiddenRows = when (preset) {
-                KeyboardPreset.COMFORT -> emptySet()
-                KeyboardPreset.BALANCED -> setOf(1)
-                KeyboardPreset.MINIMAL -> setOf(0, 1)
-                KeyboardPreset.FOCUS -> setOf(0, 1, 2)
-            }
-            var h = geometry.handleStripHeight + geometry.bottomPadding
-            geometry.rowHeights.forEachIndexed { index, height ->
-                if (index !in hiddenRows) h += height
-                if (index < geometry.rowGaps.size) h += geometry.rowGaps[index]
-            }
-            h
-        }
+    private const val REFERENCE_WIDTH_DP = 411.0
+    private const val ROW_COUNT = 9
+
+    /**
+     * Measures the 9-row stack for a width, height, preset, and optional horizontal insets
+     * using dynamic height ratios and relative screen-percentage proportions.
+     */
+    fun measure(
+        widthDp: Double,
+        heightDp: Double = 0.0,
+        preset: KeyboardPreset,
+        tokens: ThemeTokens,
+        leftInsetDp: Double = 0.0,
+        rightInsetDp: Double = 0.0
+    ): KeyboardStackMeasurement {
+        require(widthDp.isFinite() && widthDp > 0.0) { "widthDp must be finite and positive" }
+        require(heightDp.isFinite() && heightDp >= 0.0) { "heightDp must be finite and non-negative" }
+        require(leftInsetDp.isFinite() && leftInsetDp >= 0.0) { "leftInsetDp must be finite and non-negative" }
+        require(rightInsetDp.isFinite() && rightInsetDp >= 0.0) { "rightInsetDp must be finite and non-negative" }
 
         val geometry = tokens.keyboardGeometry
-        val hiddenRows = when (preset) {
+        require(geometry.rowHeights.size == ROW_COUNT && geometry.rowGaps.size == ROW_COUNT - 1) {
+            "Theme geometry must define nine row heights and eight row gaps"
+        }
+        require(geometry.rowHeights.all { it.isFinite() && it >= 0.0 }) {
+            "Theme row heights must be finite and non-negative"
+        }
+        require(geometry.rowGaps.all { it.isFinite() && it >= 0.0 }) {
+            "Theme row gaps must be finite and non-negative"
+        }
+        require(tokens.shape.keySpacing.isFinite() && tokens.shape.keySpacing >= 0.0) {
+            "Theme key spacing must be finite and non-negative"
+        }
+
+        val usableWidthDp = widthDp - leftInsetDp - rightInsetDp
+        require(usableWidthDp > 0.0) { "widthDp must exceed horizontal window insets" }
+
+        val isLandscape = heightDp > 0.0 && widthDp > heightDp
+        val baseHiddenRows = when (preset) {
             KeyboardPreset.COMFORT -> emptySet()
             KeyboardPreset.BALANCED -> setOf(1)
             KeyboardPreset.MINIMAL -> setOf(0, 1)
             KeyboardPreset.FOCUS -> setOf(0, 1, 2)
         }
-
-        val rowTops = ArrayList<Double>(ROW_COUNT)
-        var top = geometry.handleStripHeight
-
-        val totalRowHeights = geometry.rowHeights.mapIndexed { index, h -> if (index in hiddenRows) 0.0 else h }.sum()
-        val totalGaps = geometry.rowGaps.sum()
-        val contentHeight = baseStackHeight - geometry.handleStripHeight - geometry.bottomPadding
-        val scale = if (totalRowHeights > 0.0) (contentHeight - totalGaps).coerceAtLeast(100.0) / totalRowHeights else 1.0
-
-        geometry.rowHeights.forEachIndexed { index, height ->
-            rowTops.add(top)
-            val effectiveHeight = if (index in hiddenRows) 0.0 else height * scale
-            if (index !in hiddenRows) top += effectiveHeight
-            if (index < geometry.rowGaps.size) top += geometry.rowGaps[index]
+        val hiddenRows = if (isLandscape) {
+            baseHiddenRows + setOf(0, 1, 8)
+        } else {
+            baseHiddenRows
         }
 
-        val keyWidth = (
-            widthDp - 2.0 * geometry.sidePadding -
-                (geometry.letterColumns - 1) * tokens.shape.keySpacing
-            ) / geometry.letterColumns
+        val lastVisibleRow = (ROW_COUNT - 1 downTo 0).firstOrNull { it !in hiddenRows } ?: -1
+        var baselineStackHeight = geometry.handleStripHeight + geometry.bottomPadding
+        for (index in 0 until ROW_COUNT) {
+            if (index !in hiddenRows) {
+                baselineStackHeight += geometry.rowHeights[index]
+            }
+            if (index < geometry.rowGaps.size && index < lastVisibleRow) {
+                baselineStackHeight += geometry.rowGaps[index]
+            }
+        }
+
+        val stackHeightDp = if (heightDp > 0.0) {
+            val ratio = if (isLandscape) {
+                when (preset) {
+                    KeyboardPreset.COMFORT -> 0.50
+                    KeyboardPreset.BALANCED -> 0.46
+                    KeyboardPreset.MINIMAL -> 0.42
+                    KeyboardPreset.FOCUS -> 0.38
+                }
+            } else {
+                when (preset) {
+                    KeyboardPreset.COMFORT -> 0.38
+                    KeyboardPreset.BALANCED -> 0.35
+                    KeyboardPreset.MINIMAL -> 0.31
+                    KeyboardPreset.FOCUS -> 0.27
+                }
+            }
+            heightDp * ratio
+        } else {
+            baselineStackHeight
+        }
+
+        val verticalScale = if (heightDp > 0.0 && baselineStackHeight > 0.0) {
+            stackHeightDp / baselineStackHeight
+        } else {
+            1.0
+        }
+        val horizontalScale = if (heightDp > 0.0) usableWidthDp / REFERENCE_WIDTH_DP else 1.0
+        val sidePaddingDp = geometry.sidePadding * horizontalScale
+        val keySpacingDp = tokens.shape.keySpacing * horizontalScale
+        val handleStripHeightDp = geometry.handleStripHeight * verticalScale
+        val bottomPaddingDp = geometry.bottomPadding * verticalScale
+
+        val rowTops = ArrayList<Double>(ROW_COUNT)
+        val rowHeights = ArrayList<Double>(ROW_COUNT)
+        var top = handleStripHeightDp
+
+        for (index in 0 until ROW_COUNT) {
+            rowTops.add(top)
+            val rowHeight = if (index in hiddenRows) 0.0 else geometry.rowHeights[index] * verticalScale
+            rowHeights.add(rowHeight)
+            top += rowHeight
+            if (index < geometry.rowGaps.size && index < lastVisibleRow) {
+                top += geometry.rowGaps[index] * verticalScale
+            }
+        }
+
+        val contentWidthDp = usableWidthDp - 2.0 * sidePaddingDp
+        val keyWidth = (contentWidthDp - (geometry.letterColumns - 1) * keySpacingDp) / geometry.letterColumns
         require(keyWidth > 0.0) { "widthDp is too small for keyboard padding and key gaps" }
 
         return KeyboardStackMeasurement(
-            stackHeightDp = baseStackHeight,
+            stackHeightDp = stackHeightDp,
             letterKeyWidthDp = keyWidth,
             rowTopsDp = rowTops,
-            visibleRows = (0 until ROW_COUNT).filterNot(hiddenRows::contains)
+            rowHeightsDp = rowHeights,
+            visibleRows = (0 until ROW_COUNT).filterNot(hiddenRows::contains),
+            handleStripHeightDp = handleStripHeightDp,
+            sidePaddingDp = sidePaddingDp,
+            keySpacingDp = keySpacingDp,
+            bottomPaddingDp = bottomPaddingDp,
+            contentStartDp = leftInsetDp + sidePaddingDp,
+            contentWidthDp = contentWidthDp,
+            verticalScale = verticalScale,
+            isLandscape = isLandscape
         )
     }
 
@@ -117,7 +203,205 @@ object KeyboardStackGeometry {
         return (stackHeightDp * density).roundToInt() + bottomInsetPx
     }
 
-    private const val ROW_COUNT = 9
+    /**
+     * Resolves a vertical touch coordinate in dp to a visible row index with zero dead gaps
+     * between adjacent rows and expanded minimum touch bounds up to [MIN_TOUCH_TARGET_DP].
+     */
+    fun rowAtYDp(yDp: Double, measurement: KeyboardStackMeasurement): Int {
+        val visible = measurement.visibleRows
+        if (visible.isEmpty() || !yDp.isFinite()) return -1
+        val count = visible.size
+        var index = 0
+        while (index < count) {
+            val row = visible[index]
+            val rowTop = measurement.rowTopsDp[row]
+            val rowHeight = measurement.rowHeightsDp[row]
+            val rowBottom = rowTop + rowHeight
+            val rowCenter = rowTop + rowHeight / 2.0
+
+            val topBound = if (index == 0) {
+                minOf(rowTop, rowCenter - MIN_TOUCH_TARGET_DP / 2.0).coerceAtLeast(0.0)
+            } else {
+                val prevRow = visible[index - 1]
+                val prevBottom = measurement.rowTopsDp[prevRow] + measurement.rowHeightsDp[prevRow]
+                (prevBottom + rowTop) / 2.0
+            }
+
+            val bottomBound = if (index == count - 1) {
+                maxOf(rowBottom, rowCenter + MIN_TOUCH_TARGET_DP / 2.0)
+                    .coerceAtMost(measurement.stackHeightDp)
+                    .coerceAtLeast(rowBottom)
+            } else {
+                val nextRow = visible[index + 1]
+                val nextTop = measurement.rowTopsDp[nextRow]
+                (rowBottom + nextTop) / 2.0
+            }
+
+            if (yDp >= topBound && yDp < bottomBound) return row
+            index++
+        }
+        return -1
+    }
+
+    /** Returns the shift-row letter unit width in dp matching visual rendering. */
+    fun shiftLetterUnitWidthDp(measurement: KeyboardStackMeasurement, letterColumns: Int): Double =
+        (measurement.contentWidthDp - 8.0 * measurement.keySpacingDp) / letterColumns
+
+    /** Returns the arrow-row unit width in dp matching visual rendering. */
+    fun arrowRowUnitWidthDp(measurement: KeyboardStackMeasurement, letterColumns: Int): Double =
+        (measurement.contentWidthDp - measurement.keySpacingDp) / letterColumns
+
+    /** Hit-tests a uniform key row (numbers) with midpoint partitioning and no dead gaps. */
+    fun numberKeyIndexAtDp(xDp: Double, measurement: KeyboardStackMeasurement, keyCount: Int): Int {
+        if (keyCount <= 0 || !xDp.isFinite()) return -1
+        val minX = measurement.contentStartDp - measurement.sidePaddingDp
+        val maxX = measurement.contentStartDp + measurement.contentWidthDp + measurement.sidePaddingDp
+        if (xDp < minX || xDp >= maxX) return -1
+
+        val keyWidth = measurement.letterKeyWidthDp
+        val pitch = keyWidth + measurement.keySpacingDp
+        var index = 0
+        while (index < keyCount) {
+            val left = measurement.contentStartDp + index * pitch
+            val right = left + keyWidth
+            val hitLeft = if (index == 0) minX else (left - measurement.keySpacingDp / 2.0)
+            val hitRight = if (index == keyCount - 1) maxX else (right + measurement.keySpacingDp / 2.0)
+            if (xDp >= hitLeft && xDp < hitRight) return index
+            index++
+        }
+        return -1
+    }
+
+    /**
+     * Hit-tests a letter row with midpoint partitioning and no dead gaps.
+     * For the shift row (row 6), returns `-1` for Shift, `0 until keys.size` for letters,
+     * and `keys.size` for Delete.
+     */
+    fun letterKeyIndexAtDp(
+        xDp: Double,
+        row: Int,
+        keys: List<LayoutKey>,
+        measurement: KeyboardStackMeasurement,
+        letterColumns: Int
+    ): Int {
+        if (keys.isEmpty() || !xDp.isFinite()) return -1
+        val minX = measurement.contentStartDp - measurement.sidePaddingDp
+        val maxX = measurement.contentStartDp + measurement.contentWidthDp + measurement.sidePaddingDp
+        if (xDp < minX || xDp >= maxX) return -1
+
+        val gap = measurement.keySpacingDp
+        if (row == 6) {
+            val unitWidth = shiftLetterUnitWidthDp(measurement, letterColumns)
+            val shiftLeft = measurement.contentStartDp
+            val shiftRight = shiftLeft + 1.5 * unitWidth
+            val deleteLeft = measurement.contentStartDp + 8.5 * unitWidth + (keys.size + 1) * gap
+            val deleteRight = deleteLeft + 1.5 * unitWidth
+
+            val firstLetterLeft = measurement.contentStartDp + keys[0].x * unitWidth + gap
+            val shiftHitRight = (shiftRight + firstLetterLeft) / 2.0
+            if (xDp < shiftHitRight) return -1
+
+            var index = 0
+            while (index < keys.size) {
+                val key = keys[index]
+                val left = measurement.contentStartDp + key.x * unitWidth + (index + 1) * gap
+                val right = left + key.width * unitWidth
+                val nextLeft = if (index == keys.size - 1) {
+                    deleteLeft
+                } else {
+                    measurement.contentStartDp + keys[index + 1].x * unitWidth + (index + 2) * gap
+                }
+                val hitRight = (right + nextLeft) / 2.0
+                if (xDp < hitRight) return index
+                index++
+            }
+            return if (xDp < maxX.coerceAtLeast(deleteRight)) keys.size else -1
+        }
+
+        val unitWidth = measurement.letterKeyWidthDp
+        var index = 0
+        while (index < keys.size) {
+            val key = keys[index]
+            val left = measurement.contentStartDp + key.x * unitWidth + index * gap
+            val right = left + key.width * unitWidth
+            val hitLeft = if (index == 0) minX else {
+                val prev = keys[index - 1]
+                val prevRight = measurement.contentStartDp + prev.x * unitWidth + (index - 1) * gap + prev.width * unitWidth
+                (prevRight + left) / 2.0
+            }
+            val hitRight = if (index == keys.size - 1) maxX else {
+                val next = keys[index + 1]
+                val nextLeft = measurement.contentStartDp + next.x * unitWidth + (index + 1) * gap
+                (right + nextLeft) / 2.0
+            }
+            if (xDp >= hitLeft && xDp < hitRight) return index
+            index++
+        }
+        return -1
+    }
+
+    /** Hit-tests the weighted bottom row with midpoint partitioning and no dead gaps. */
+    fun bottomRowIndexAtDp(
+        xDp: Double,
+        weights: List<Float>,
+        measurement: KeyboardStackMeasurement
+    ): Int {
+        if (weights.isEmpty() || !xDp.isFinite()) return -1
+        val minX = measurement.contentStartDp - measurement.sidePaddingDp
+        val maxX = measurement.contentStartDp + measurement.contentWidthDp + measurement.sidePaddingDp
+        if (xDp < minX || xDp >= maxX) return -1
+
+        val gap = measurement.keySpacingDp
+        var totalWeight = 0.0
+        var wIndex = 0
+        while (wIndex < weights.size) {
+            totalWeight += weights[wIndex]
+            wIndex++
+        }
+        if (totalWeight <= 0.0) return -1
+
+        val unitWidth = (measurement.contentWidthDp - (weights.size - 1) * gap) / totalWeight
+        var left = measurement.contentStartDp
+        var index = 0
+        while (index < weights.size) {
+            val keyWidth = weights[index] * unitWidth
+            val right = left + keyWidth
+            val hitLeft = if (index == 0) minX else (left - gap / 2.0)
+            val hitRight = if (index == weights.size - 1) maxX else (right + gap / 2.0)
+            if (xDp >= hitLeft && xDp < hitRight) return index
+            left = right + gap
+            index++
+        }
+        return -1
+    }
+
+    /**
+     * Hit-tests the sparse arrow row (`0` = left arrow, `1` = right arrow, `-1` = center empty),
+     * expanding each arrow's touch target to at least [MIN_TOUCH_TARGET_DP] wide.
+     */
+    fun arrowKeyIndexAtDp(xDp: Double, measurement: KeyboardStackMeasurement, letterColumns: Int): Int {
+        if (!xDp.isFinite()) return -1
+        val minX = measurement.contentStartDp - measurement.sidePaddingDp
+        val maxX = measurement.contentStartDp + measurement.contentWidthDp + measurement.sidePaddingDp
+        val unitWidth = arrowRowUnitWidthDp(measurement, letterColumns)
+        val arrowWidth = 1.6 * unitWidth
+
+        val leftArrowCenter = measurement.contentStartDp + arrowWidth / 2.0
+        val leftHalf = maxOf(arrowWidth / 2.0, MIN_TOUCH_TARGET_DP / 2.0)
+        val rightArrowLeft = measurement.contentStartDp + measurement.contentWidthDp - arrowWidth
+        val rightArrowCenter = rightArrowLeft + arrowWidth / 2.0
+        val rightHalf = maxOf(arrowWidth / 2.0, MIN_TOUCH_TARGET_DP / 2.0)
+
+        val midScreen = (leftArrowCenter + rightArrowCenter) / 2.0
+        val leftHitMin = minX
+        val leftHitMax = minOf(midScreen, leftArrowCenter + leftHalf)
+        val rightHitMin = maxOf(midScreen, rightArrowCenter - rightHalf)
+        val rightHitMax = maxX
+
+        if (xDp >= leftHitMin && xDp < leftHitMax) return 0
+        if (xDp >= rightHitMin && xDp < rightHitMax) return 1
+        return -1
+    }
 }
 
 internal enum class BottomRowLongPressAction {
@@ -166,14 +450,11 @@ class KeyboardView(
     private val iconColor = ColorUtils.toArgbInt(tokens.colors.toolbarIcon)
     private val secondaryTextColor = ColorUtils.toArgbInt(tokens.colors.keySecondaryText)
     private val keyRadiusPx = (tokens.shape.keyRadius * density).toFloat()
-    private var measurement = KeyboardStackGeometry.measure(
-        (resources.displayMetrics.widthPixels / density).toDouble(),
-        (resources.displayMetrics.heightPixels / density).toDouble(),
-        preset,
-        tokens
-    )
-    private var touchDownRow = -1
+    private var safeInsetLeftPx = 0
+    private var safeInsetRightPx = 0
     private var navigationInsetBottomPx = 0
+    private var measurement = measureInitial()
+    private var touchDownRow = -1
     private val touchHandler = Handler(Looper.getMainLooper())
     private var pressedBottomKeyIndex = -1
     private var imePickerLongPressTriggered = false
@@ -190,18 +471,33 @@ class KeyboardView(
         get() = (measurement.rowTopsDp[3] * density).roundToInt()
 
     override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
-        val navigationInsets = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val type = WindowInsets.Type.navigationBars()
-            maxOf(
-                insets.getInsets(type).bottom,
-                insets.getInsetsIgnoringVisibility(type).bottom
-            )
+        val bottomInset: Int
+        val leftInset: Int
+        val rightInset: Int
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val navType = WindowInsets.Type.navigationBars()
+            val cutoutType = WindowInsets.Type.displayCutout()
+            val navVisible = insets.getInsets(navType)
+            val navIgnoring = insets.getInsetsIgnoringVisibility(navType)
+            val cutout = insets.getInsets(cutoutType)
+            bottomInset = maxOf(navVisible.bottom, navIgnoring.bottom, cutout.bottom)
+            leftInset = maxOf(navVisible.left, navIgnoring.left, cutout.left)
+            rightInset = maxOf(navVisible.right, navIgnoring.right, cutout.right)
         } else {
             @Suppress("DEPRECATION")
-            insets.systemWindowInsetBottom
+            run {
+                bottomInset = insets.systemWindowInsetBottom
+                leftInset = insets.systemWindowInsetLeft
+                rightInset = insets.systemWindowInsetRight
+            }
         }
-        if (navigationInsetBottomPx != navigationInsets) {
-            navigationInsetBottomPx = navigationInsets
+        if (navigationInsetBottomPx != bottomInset ||
+            safeInsetLeftPx != leftInset ||
+            safeInsetRightPx != rightInset
+        ) {
+            navigationInsetBottomPx = bottomInset
+            safeInsetLeftPx = leftInset
+            safeInsetRightPx = rightInset
             requestLayout()
         }
         return super.onApplyWindowInsets(insets)
@@ -220,13 +516,16 @@ class KeyboardView(
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val widthPx = resolveSize(resources.displayMetrics.widthPixels, widthMeasureSpec)
-        val heightPx = resolveSize(resources.displayMetrics.heightPixels, heightMeasureSpec)
+        val (windowWidthPx, windowHeightPx) = usableWindowSizePx()
+        val widthPx = resolveSize(windowWidthPx, widthMeasureSpec)
+        val heightPx = resolveSize(windowHeightPx, heightMeasureSpec)
         measurement = KeyboardStackGeometry.measure(
-            (widthPx / density).toDouble(),
-            (heightPx / density).toDouble(),
-            preset,
-            tokens
+            widthDp = (widthPx / density).toDouble(),
+            heightDp = (heightPx / density).toDouble(),
+            preset = preset,
+            tokens = tokens,
+            leftInsetDp = (safeInsetLeftPx / density).toDouble(),
+            rightInsetDp = (safeInsetRightPx / density).toDouble()
         )
         val heightPxCalculated = KeyboardStackGeometry.totalHeightPx(
             measurement.stackHeightDp,
@@ -244,7 +543,7 @@ class KeyboardView(
         while (visibleIndex < measurement.visibleRows.size) {
             val rowIndex = measurement.visibleRows[visibleIndex]
             val top = (measurement.rowTopsDp[rowIndex] * density).toFloat()
-            val height = (geometry.rowHeights[rowIndex] * density).toFloat()
+            val height = (measurement.rowHeightsDp[rowIndex] * density).toFloat()
             drawRow(canvas, rowIndex, top, height)
             visibleIndex++
         }
@@ -310,6 +609,36 @@ class KeyboardView(
         return true
     }
 
+    private fun measureInitial(): KeyboardStackMeasurement {
+        val (widthPx, heightPx) = usableWindowSizePx()
+        return KeyboardStackGeometry.measure(
+            widthDp = (widthPx / density).toDouble(),
+            heightDp = (heightPx / density).toDouble(),
+            preset = preset,
+            tokens = tokens
+        )
+    }
+
+    private fun usableWindowSizePx(): Pair<Int, Int> {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val windowManager = context.getSystemService(WindowManager::class.java)
+            if (windowManager != null) {
+                val metrics = windowManager.currentWindowMetrics
+                val bounds = metrics.bounds
+                val sysInsets = metrics.windowInsets.getInsetsIgnoringVisibility(
+                    WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
+                )
+                val usableWidth = bounds.width().coerceAtLeast(1)
+                val usableHeight = (bounds.height() - sysInsets.top - sysInsets.bottom).coerceAtLeast(1)
+                if (bounds.width() > 0 && bounds.height() > 0) {
+                    return usableWidth to usableHeight
+                }
+            }
+        }
+        return resources.displayMetrics.widthPixels.coerceAtLeast(1) to
+            resources.displayMetrics.heightPixels.coerceAtLeast(1)
+    }
+
     private fun dispatchInputAt(x: Float, y: Float) {
         val row = rowAtY(y)
         when (row) {
@@ -319,55 +648,34 @@ class KeyboardView(
         }
     }
 
-    private fun rowAtY(y: Float): Int {
-        var index = 0
-        while (index < measurement.visibleRows.size) {
-            val row = measurement.visibleRows[index]
-            val top = (measurement.rowTopsDp[row] * density).toFloat()
-            val bottom = top + (geometry.rowHeights[row] * density).toFloat()
-            if (y >= top && y < bottom) return row
-            index++
-        }
-        return -1
-    }
+    private fun rowAtY(y: Float): Int =
+        KeyboardStackGeometry.rowAtYDp((y / density).toDouble(), measurement)
 
     private fun dispatchNumber(x: Float) {
-        val side = (geometry.sidePadding * density).toFloat()
-        val gap = (tokens.shape.keySpacing * density).toFloat()
-        val keyWidth = (measurement.letterKeyWidthDp * density).toFloat()
-        var index = 0
-        while (index < numberLabels.size) {
-            val left = side + index * (keyWidth + gap)
-            if (x >= left && x < left + keyWidth) {
-                inputTarget.sendText(numberLabels[index])
-                return
-            }
-            index++
+        val index = KeyboardStackGeometry.numberKeyIndexAtDp(
+            xDp = (x / density).toDouble(),
+            measurement = measurement,
+            keyCount = numberLabels.size
+        )
+        if (index in numberLabels.indices) {
+            inputTarget.sendText(numberLabels[index])
         }
     }
 
     private fun dispatchLetter(row: Int, x: Float) {
         val rowIndex = row - 4
         val keys = layout.rows[rowIndex]
-        val side = (geometry.sidePadding * density).toFloat()
-        val gap = (tokens.shape.keySpacing * density).toFloat()
-        val unitWidth = if (row == 6) shiftLetterUnitWidth() else {
-            (measurement.letterKeyWidthDp * density).toFloat()
-        }
-        var index = 0
-        while (index < keys.size) {
-            val key = keys[index]
-            val left = side + key.x.toFloat() * unitWidth + (index + if (row == 6) 1 else 0) * gap
-            val keyWidth = key.width.toFloat() * unitWidth
-            if (x >= left && x < left + keyWidth) {
-                inputTarget.sendText(key.label)
-                return
-            }
-            index++
-        }
-        if (row == 6) {
-            val left = side + 8.5f * unitWidth + (keys.size + 1) * gap
-            if (x >= left && x < left + 1.5f * unitWidth) inputTarget.deleteBackward()
+        val hitIndex = KeyboardStackGeometry.letterKeyIndexAtDp(
+            xDp = (x / density).toDouble(),
+            row = row,
+            keys = keys,
+            measurement = measurement,
+            letterColumns = geometry.letterColumns
+        )
+        if (hitIndex in keys.indices) {
+            inputTarget.sendText(keys[hitIndex].label)
+        } else if (row == 6 && hitIndex == keys.size) {
+            inputTarget.deleteBackward()
         }
     }
 
@@ -380,38 +688,23 @@ class KeyboardView(
         }
     }
 
-    private fun bottomRowIndexAt(x: Float): Int {
-        val gap = (tokens.shape.keySpacing * density).toFloat()
-        val side = (geometry.sidePadding * density).toFloat()
-        val unitWidth = (width - 2f * side - (bottomLabels.size - 1) * gap) / bottomWeightTotal
-        var left = side
-        var index = 0
-        while (index < bottomLabels.size) {
-            val keyWidth = bottomWeights[index] * unitWidth
-            if (x >= left && x < left + keyWidth) {
-                return index
-            }
-            left += keyWidth + gap
-            index++
-        }
-        return -1
-    }
-
-    private fun shiftLetterUnitWidth(): Float =
-        (
-            (width / density - 2.0 * geometry.sidePadding - 8.0 * tokens.shape.keySpacing) /
-                geometry.letterColumns * density
-            ).toFloat()
+    private fun bottomRowIndexAt(x: Float): Int =
+        KeyboardStackGeometry.bottomRowIndexAtDp(
+            xDp = (x / density).toDouble(),
+            weights = bottomWeights,
+            measurement = measurement
+        )
 
     private fun drawHandle(canvas: Canvas) {
-        val centerY = (geometry.handleStripHeight * density / 2.0).toFloat()
-        val handleWidth = (geometry.handleWidth * density).toFloat()
-        val handleHeight = (geometry.handleThickness * density).toFloat()
+        val centerY = (measurement.handleStripHeightDp * density / 2.0).toFloat()
+        val centerX = ((measurement.contentStartDp + measurement.contentWidthDp / 2.0) * density).toFloat()
+        val handleWidth = (geometry.handleWidth * measurement.verticalScale.coerceAtMost(1.5) * density).toFloat()
+        val handleHeight = (geometry.handleThickness * measurement.verticalScale.coerceAtMost(1.5) * density).toFloat()
         keyPaint.color = secondaryTextColor
         canvas.drawRoundRect(
-            width / 2f - handleWidth / 2f,
+            centerX - handleWidth / 2f,
             centerY - handleHeight / 2f,
-            width / 2f + handleWidth / 2f,
+            centerX + handleWidth / 2f,
             centerY + handleHeight / 2f,
             keyRadiusPx,
             keyRadiusPx,
@@ -449,24 +742,25 @@ class KeyboardView(
         compact: Boolean
     ) {
         drawRowBackground(canvas, top, height, background)
-        val side = (geometry.sidePadding * density).toFloat()
-        val slotWidth = (width - 2f * side) / glyphs.size
+        val startX = (measurement.contentStartDp * density).toFloat()
+        val contentWidth = (measurement.contentWidthDp * density).toFloat()
+        val slotWidth = contentWidth / glyphs.size
+        val requestedPx = (if (compact) geometry.compactIconSize else geometry.iconSize).toFloat() * density
         textPaint.color = iconColor
-        textPaint.textSize = (
-            if (compact) geometry.compactIconSize else geometry.iconSize
-            ).toFloat() * density
+        textPaint.textSize = minOf(requestedPx, height * 0.62f, slotWidth * 0.70f)
         glyphs.forEachIndexed { index, glyph ->
-            drawCenteredText(canvas, glyph, side + (index + 0.5f) * slotWidth, top, height)
+            drawCenteredText(canvas, glyph, startX + (index + 0.5f) * slotWidth, top, height)
         }
     }
 
     private fun drawSuggestionRow(canvas: Canvas, top: Float, height: Float) {
         drawRowBackground(canvas, top, height, suggestionColor)
-        val side = (geometry.sidePadding * density).toFloat()
-        val gap = (tokens.shape.keySpacing * density).toFloat()
-        val slotWidth = (width - 2f * side - 2f * gap) / 3f
+        val startX = (measurement.contentStartDp * density).toFloat()
+        val contentWidth = (measurement.contentWidthDp * density).toFloat()
+        val gap = (measurement.keySpacingDp * density).toFloat()
+        val slotWidth = (contentWidth - 2f * gap) / 3f
         for (index in 0 until 3) {
-            val centerX = side + index * (slotWidth + gap) + slotWidth / 2f
+            val centerX = startX + index * (slotWidth + gap) + slotWidth / 2f
             keyPaint.color = keyColor
             canvas.drawRoundRect(
                 centerX - slotWidth * 0.4f,
@@ -481,13 +775,13 @@ class KeyboardView(
     }
 
     private fun drawKeyRow(canvas: Canvas, top: Float, height: Float, labels: List<String>) {
-        val side = (geometry.sidePadding * density).toFloat()
-        val gap = (tokens.shape.keySpacing * density).toFloat()
+        val startX = (measurement.contentStartDp * density).toFloat()
+        val gap = (measurement.keySpacingDp * density).toFloat()
         val unitWidth = (measurement.letterKeyWidthDp * density).toFloat()
         labels.forEachIndexed { index, label ->
             drawKey(
                 canvas,
-                side + index * (unitWidth + gap),
+                startX + index * (unitWidth + gap),
                 top,
                 unitWidth,
                 height,
@@ -502,27 +796,27 @@ class KeyboardView(
         height: Float,
         keys: List<LayoutKey>
     ) {
-        val side = (geometry.sidePadding * density).toFloat()
-        val gap = (tokens.shape.keySpacing * density).toFloat()
+        val startX = (measurement.contentStartDp * density).toFloat()
+        val gap = (measurement.keySpacingDp * density).toFloat()
         val unitWidth = (measurement.letterKeyWidthDp * density).toFloat()
         keys.forEachIndexed { index, key ->
-            val left = side + key.x.toFloat() * unitWidth + index * gap
+            val left = startX + key.x.toFloat() * unitWidth + index * gap
             drawKey(canvas, left, top, key.width.toFloat() * unitWidth, height, key.label)
         }
     }
 
     private fun drawShiftLetterRow(canvas: Canvas, top: Float, height: Float, keys: List<LayoutKey>) {
-        val side = (geometry.sidePadding * density).toFloat()
-        val gap = (tokens.shape.keySpacing * density).toFloat()
-        val unitWidth = shiftLetterUnitWidth()
-        drawKey(canvas, side, top, 1.5f * unitWidth, height, "⇧", true, geometry.iconSize)
+        val startX = (measurement.contentStartDp * density).toFloat()
+        val gap = (measurement.keySpacingDp * density).toFloat()
+        val unitWidth = (KeyboardStackGeometry.shiftLetterUnitWidthDp(measurement, geometry.letterColumns) * density).toFloat()
+        drawKey(canvas, startX, top, 1.5f * unitWidth, height, "⇧", true, geometry.iconSize)
         keys.forEachIndexed { index, key ->
-            val left = side + key.x.toFloat() * unitWidth + (index + 1) * gap
+            val left = startX + key.x.toFloat() * unitWidth + (index + 1) * gap
             drawKey(canvas, left, top, key.width.toFloat() * unitWidth, height, key.label)
         }
         drawKey(
             canvas,
-            side + 8.5f * unitWidth + (keys.size + 1) * gap,
+            startX + 8.5f * unitWidth + (keys.size + 1) * gap,
             top,
             1.5f * unitWidth,
             height,
@@ -533,10 +827,11 @@ class KeyboardView(
     }
 
     private fun drawBottomRow(canvas: Canvas, top: Float, height: Float) {
-        val gap = (tokens.shape.keySpacing * density).toFloat()
-        val side = (geometry.sidePadding * density).toFloat()
-        val unitWidth = (width - 2f * side - (bottomLabels.size - 1) * gap) / bottomWeightTotal
-        var left = side
+        val gap = (measurement.keySpacingDp * density).toFloat()
+        val startX = (measurement.contentStartDp * density).toFloat()
+        val contentWidth = (measurement.contentWidthDp * density).toFloat()
+        val unitWidth = (contentWidth - (bottomLabels.size - 1) * gap) / bottomWeightTotal
+        var left = startX
         bottomLabels.forEachIndexed { index, label ->
             val keyWidth = bottomWeights[index] * unitWidth
             drawKey(
@@ -554,16 +849,16 @@ class KeyboardView(
     }
 
     private fun drawArrowRow(canvas: Canvas, top: Float, height: Float) {
-        val side = (geometry.sidePadding * density).toFloat()
-        val unitWidth = (
-            (width / density - 2.0 * geometry.sidePadding) / geometry.letterColumns * density
-            ).toFloat()
-        drawKey(canvas, side, top, 1.6f * unitWidth, height, "◀", true, geometry.iconSize)
+        val startX = (measurement.contentStartDp * density).toFloat()
+        val contentWidth = (measurement.contentWidthDp * density).toFloat()
+        val unitWidth = (KeyboardStackGeometry.arrowRowUnitWidthDp(measurement, geometry.letterColumns) * density).toFloat()
+        val arrowWidth = 1.6f * unitWidth
+        drawKey(canvas, startX, top, arrowWidth, height, "◀", true, geometry.iconSize)
         drawKey(
             canvas,
-            side + 8.4f * unitWidth,
+            startX + contentWidth - arrowWidth,
             top,
-            1.6f * unitWidth,
+            arrowWidth,
             height,
             "▶",
             true,
@@ -582,22 +877,24 @@ class KeyboardView(
         labelTextSizeSp: Double = tokens.typography.keyTextSize
     ) {
         keyPaint.color = if (function) functionColor else keyColor
+        val radius = minOf(keyRadiusPx, keyHeight / 2f, keyWidth / 2f)
         canvas.drawRoundRect(
             left,
             top,
             left + keyWidth,
             top + keyHeight,
-            keyRadiusPx,
-            keyRadiusPx,
+            radius,
+            radius,
             keyPaint
         )
         if (label.isNotEmpty()) {
             textPaint.color = keyTextColor
-            textPaint.textSize = TypedValue.applyDimension(
+            val requestedPx = TypedValue.applyDimension(
                 TypedValue.COMPLEX_UNIT_SP,
                 labelTextSizeSp.toFloat(),
                 resources.displayMetrics
             )
+            textPaint.textSize = minOf(requestedPx, keyHeight * 0.56f, keyWidth * 0.72f)
             drawCenteredText(canvas, label, left + keyWidth / 2f, top, keyHeight)
         }
     }

@@ -1,6 +1,7 @@
 package app.sanskript.keyboardview
 
 import app.sanskript.ime.InputTarget
+import app.sanskript.keyboardlayouts.KeyboardLayout
 import app.sanskript.theme.ThemeTokens
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -9,6 +10,7 @@ import org.junit.Test
 
 class KeyboardStackGeometryTest {
     private val tokens = ThemeTokens()
+    private val layout = KeyboardLayout.defaultQwerty()
 
     @Test
     fun allPresetsMatchDocumentedStackHeights() {
@@ -29,6 +31,135 @@ class KeyboardStackGeometryTest {
     fun dynamicHeightRatioScalingScalesProportionally() {
         val result = KeyboardStackGeometry.measure(widthDp = 411.0, heightDp = 914.0, preset = KeyboardPreset.COMFORT, tokens = tokens)
         assertEquals(914.0 * 0.38, result.stackHeightDp, 0.001)
+    }
+
+    @Test
+    fun rowHeightsAndTopsFitWithinStackWithoutOverlapAcrossScreensAndOrientations() {
+        val screens = listOf(
+            320.0 to 568.0,   // Small SE-class portrait
+            568.0 to 320.0,   // Small SE-class landscape
+            411.0 to 914.0,   // Standard phone portrait
+            914.0 to 411.0,   // Standard phone landscape
+            800.0 to 1280.0,  // Large tablet portrait
+            1280.0 to 800.0   // Large tablet landscape
+        )
+
+        for ((widthDp, heightDp) in screens) {
+            val isLandscape = widthDp > heightDp
+            for (preset in KeyboardPreset.entries) {
+                val m = KeyboardStackGeometry.measure(widthDp, heightDp, preset, tokens)
+                assertEquals("${widthDp}x${heightDp} $preset isLandscape", isLandscape, m.isLandscape)
+                assertTrue("${widthDp}x${heightDp} $preset stackHeight > 0", m.stackHeightDp > 0.0)
+                assertTrue("${widthDp}x${heightDp} $preset keyWidth > 0", m.letterKeyWidthDp > 0.0)
+
+                if (isLandscape) {
+                    assertFalse("Landscape hides R1", 0 in m.visibleRows)
+                    assertFalse("Landscape hides R2", 1 in m.visibleRows)
+                    assertFalse("Landscape hides R9", 8 in m.visibleRows)
+                    assertTrue("Landscape keeps typing rows", listOf(3, 4, 5, 6, 7).all(m.visibleRows::contains))
+                }
+
+                var prevBottom = m.handleStripHeightDp
+                for (row in m.visibleRows) {
+                    val top = m.rowTopsDp[row]
+                    val rowHeight = m.rowHeightsDp[row]
+                    assertTrue("Row $row height > 0 on ${widthDp}x${heightDp}", rowHeight > 0.0)
+                    assertTrue("Row $row top >= prevBottom on ${widthDp}x${heightDp}", top + 0.001 >= prevBottom)
+                    prevBottom = top + rowHeight
+                }
+                assertEquals(
+                    "Bottom fits stackHeightDp on ${widthDp}x${heightDp} $preset",
+                    m.stackHeightDp,
+                    prevBottom + m.bottomPaddingDp,
+                    0.001
+                )
+            }
+        }
+    }
+
+    @Test
+    fun keyWidthsAndSpacingsScaleProportionallyFromSmallToLargeScreens() {
+        val smallPortrait = KeyboardStackGeometry.measure(320.0, 568.0, KeyboardPreset.COMFORT, tokens)
+        val mediumPortrait = KeyboardStackGeometry.measure(411.0, 914.0, KeyboardPreset.COMFORT, tokens)
+        val largePortrait = KeyboardStackGeometry.measure(800.0, 1280.0, KeyboardPreset.COMFORT, tokens)
+        val largeLandscape = KeyboardStackGeometry.measure(1280.0, 800.0, KeyboardPreset.COMFORT, tokens)
+
+        assertTrue(smallPortrait.letterKeyWidthDp < mediumPortrait.letterKeyWidthDp)
+        assertTrue(mediumPortrait.letterKeyWidthDp < largePortrait.letterKeyWidthDp)
+        assertTrue(largePortrait.letterKeyWidthDp < largeLandscape.letterKeyWidthDp)
+        assertEquals(mediumPortrait.letterKeyWidthDp * (320.0 / 411.0), smallPortrait.letterKeyWidthDp, 0.01)
+        assertEquals(mediumPortrait.letterKeyWidthDp * (800.0 / 411.0), largePortrait.letterKeyWidthDp, 0.01)
+    }
+
+    @Test
+    fun horizontalWindowInsetsShiftAndConstrainUsableKeyArea() {
+        val noInsets = KeyboardStackGeometry.measure(914.0, 411.0, KeyboardPreset.COMFORT, tokens)
+        val withInsets = KeyboardStackGeometry.measure(
+            widthDp = 914.0,
+            heightDp = 411.0,
+            preset = KeyboardPreset.COMFORT,
+            tokens = tokens,
+            leftInsetDp = 48.0,
+            rightInsetDp = 32.0
+        )
+
+        assertTrue(withInsets.contentStartDp >= 48.0)
+        assertTrue(withInsets.contentWidthDp < noInsets.contentWidthDp)
+        assertTrue(withInsets.letterKeyWidthDp < noInsets.letterKeyWidthDp)
+        assertEquals(914.0 - 48.0 - 32.0, withInsets.contentWidthDp + 2.0 * withInsets.sidePaddingDp, 0.001)
+    }
+
+    @Test
+    fun touchHitTestingHasNoDeadGapsAcrossRowsAndKeysOnSmallAndLargeScreens() {
+        val configs = listOf(
+            320.0 to 568.0,
+            568.0 to 320.0,
+            411.0 to 914.0,
+            1280.0 to 800.0
+        )
+        val bottomWeights = listOf(1.4f, 1.2f, 1f, 3.8f, 1f, 1.6f)
+
+        for ((widthDp, heightDp) in configs) {
+            val m = KeyboardStackGeometry.measure(widthDp, heightDp, KeyboardPreset.COMFORT, tokens)
+            val firstRow = m.visibleRows.first()
+            val lastRow = m.visibleRows.last()
+            val yStart = m.rowTopsDp[firstRow] + 0.5
+            val yEnd = m.rowTopsDp[lastRow] + m.rowHeightsDp[lastRow] - 0.5
+            var y = yStart
+            while (y <= yEnd) {
+                val hitRow = KeyboardStackGeometry.rowAtYDp(y, m)
+                assertTrue("Dead vertical gap at y=$y on ${widthDp}x${heightDp}", hitRow in m.visibleRows)
+                y += 1.0
+            }
+
+            var x = 0.5
+            while (x < widthDp - 0.5) {
+                val numHit = KeyboardStackGeometry.numberKeyIndexAtDp(x, m, 10)
+                assertTrue("Dead horizontal gap in numbers at x=$x on ${widthDp}x${heightDp}", numHit in 0..9)
+
+                val row4Hit = KeyboardStackGeometry.letterKeyIndexAtDp(x, 4, layout.rows[0], m, 10)
+                assertTrue("Dead horizontal gap in row 4 at x=$x on ${widthDp}x${heightDp}", row4Hit in layout.rows[0].indices)
+
+                val row6Hit = KeyboardStackGeometry.letterKeyIndexAtDp(x, 6, layout.rows[2], m, 10)
+                assertTrue("Invalid row 6 hit $row6Hit at x=$x on ${widthDp}x${heightDp}", row6Hit in -1..layout.rows[2].size)
+
+                val bottomHit = KeyboardStackGeometry.bottomRowIndexAtDp(x, bottomWeights, m)
+                assertTrue("Dead horizontal gap in bottom row at x=$x on ${widthDp}x${heightDp}", bottomHit in bottomWeights.indices)
+                x += 2.0
+            }
+        }
+    }
+
+    @Test
+    fun arrowRowTargetsMeetMinimumFortyEightDpWidth() {
+        val m = KeyboardStackGeometry.measure(320.0, 568.0, KeyboardPreset.COMFORT, tokens)
+        val leftHit = KeyboardStackGeometry.arrowKeyIndexAtDp(47.0, m, 10)
+        val rightHit = KeyboardStackGeometry.arrowKeyIndexAtDp(320.0 - 47.0, m, 10)
+        val centerHit = KeyboardStackGeometry.arrowKeyIndexAtDp(160.0, m, 10)
+
+        assertEquals(0, leftHit)
+        assertEquals(1, rightHit)
+        assertEquals(-1, centerHit)
     }
 
     @Test

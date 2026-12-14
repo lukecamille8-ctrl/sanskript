@@ -1,78 +1,87 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/main"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:padding="24dp"
-    android:gravity="top"
+    android:clipToPadding="false"
+    android:fillViewport="true"
     tools:context=".MainActivity">
-
-    <TextView
-        android:id="@+id/title"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="@string/app_name"
-        android:textSize="32sp"
-        android:textStyle="bold"
-        android:layout_marginTop="16dp" />
-
-    <TextView
-        android:id="@+id/tagline"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="@string/tagline"
-        android:textSize="16sp"
-        android:alpha="0.7"
-        android:layout_marginBottom="24dp" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:gravity="top"
         android:orientation="vertical"
-        android:padding="20dp"
-        android:layout_marginBottom="24dp"
-        android:background="?android:attr/selectableItemBackground">
+        android:padding="24dp">
 
         <TextView
-            android:id="@+id/statusText"
+            android:id="@+id/title"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="@string/app_name"
+            android:textSize="32sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tagline"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="24dp"
+            android:alpha="0.7"
+            android:text="@string/tagline"
+            android:textSize="16sp" />
+
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/status_disabled"
-            android:textSize="16sp"
-            android:layout_marginBottom="16dp" />
+            android:layout_marginBottom="24dp"
+            android:background="?android:attr/selectableItemBackground"
+            android:orientation="vertical"
+            android:padding="20dp">
 
-        <Button
-            android:id="@+id/enableSettingsButton"
-            android:layout_width="match_parent"
-            android:layout_height="48dp"
-            android:text="@string/action_enable_settings"
-            android:layout_marginBottom="8dp" />
+            <TextView
+                android:id="@+id/statusText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="16dp"
+                android:text="@string/status_disabled"
+                android:textSize="16sp" />
 
-        <Button
-            android:id="@+id/chooseKeyboardButton"
+            <Button
+                android:id="@+id/enableSettingsButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="8dp"
+                android:minHeight="48dp"
+                android:text="@string/action_enable_settings" />
+
+            <Button
+                android:id="@+id/chooseKeyboardButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:text="@string/action_choose_keyboard" />
+
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:text="@string/test_area_title"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <EditText
+            android:id="@+id/testField"
             android:layout_width="match_parent"
-            android:layout_height="48dp"
-            android:text="@string/action_choose_keyboard" />
+            android:layout_height="wrap_content"
+            android:background="?android:attr/editTextBackground"
+            android:hint="@string/test_field_hint"
+            android:minLines="4"
+            android:padding="16dp" />
 
     </LinearLayout>
-
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="@string/test_area_title"
-        android:textSize="14sp"
-        android:textStyle="bold"
-        android:layout_marginBottom="8dp" />
-
-    <EditText
-        android:id="@+id/testField"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:hint="@string/test_field_hint"
-        android:minLines="4"
-        android:padding="16dp"
-        android:background="?android:attr/editTextBackground" />
-
-</LinearLayout>
+</ScrollView>
