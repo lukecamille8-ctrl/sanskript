@@ -42,6 +42,7 @@ dependencies {
     implementation(project(":keyboard-layouts"))
     implementation(project(":keyboard-view"))
     implementation(project(":theme"))
+    implementation(project(":engine-text"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)
