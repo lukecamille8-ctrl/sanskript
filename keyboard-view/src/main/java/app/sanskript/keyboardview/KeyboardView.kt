@@ -4,7 +4,9 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.util.TypedValue
+import android.view.MotionEvent
 import android.view.View
+import app.sanskript.ime.InputTarget
 import app.sanskript.keyboardlayouts.KeyboardLayout
 import app.sanskript.keyboardlayouts.LayoutKey
 import app.sanskript.theme.ColorUtils
@@ -100,6 +102,7 @@ class KeyboardView(
     context: Context,
     private val tokens: ThemeTokens,
     private val layout: KeyboardLayout,
+    private val inputTarget: InputTarget,
     private var preset: KeyboardPreset = KeyboardPreset.COMFORT
 ) : View(context) {
     private val toolbarGlyphs = listOf("☰", "▣", "✦", "◎", "♩")
@@ -126,6 +129,7 @@ class KeyboardView(
         preset,
         tokens
     )
+    private var touchDownRow = -1
 
     init {
         require(layout.rows.size >= 3) { "Keyboard layout must provide three letter rows" }
@@ -159,6 +163,122 @@ class KeyboardView(
             visibleIndex++
         }
     }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                touchDownRow = rowAtY(event.y)
+                return true
+            }
+            MotionEvent.ACTION_UP -> {
+                if (touchDownRow >= 0 && touchDownRow == rowAtY(event.y)) {
+                    dispatchInputAt(event.x, event.y)
+                    performClick()
+                }
+                touchDownRow = -1
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                touchDownRow = -1
+                return true
+            }
+        }
+        return true
+    }
+
+    override fun performClick(): Boolean {
+        super.performClick()
+        return true
+    }
+
+    private fun dispatchInputAt(x: Float, y: Float) {
+        val row = rowAtY(y)
+        when (row) {
+            3 -> dispatchNumber(x)
+            4, 5, 6 -> dispatchLetter(row, x)
+            7 -> dispatchBottomRow(x)
+        }
+    }
+
+    private fun rowAtY(y: Float): Int {
+        var index = 0
+        while (index < measurement.visibleRows.size) {
+            val row = measurement.visibleRows[index]
+            val top = (measurement.rowTopsDp[row] * density).toFloat()
+            val bottom = top + (geometry.rowHeights[row] * density).toFloat()
+            if (y >= top && y < bottom) return row
+            index++
+        }
+        return -1
+    }
+
+    private fun dispatchNumber(x: Float) {
+        val side = (geometry.sidePadding * density).toFloat()
+        val gap = (tokens.shape.keySpacing * density).toFloat()
+        val keyWidth = (measurement.letterKeyWidthDp * density).toFloat()
+        var index = 0
+        while (index < numberLabels.size) {
+            val left = side + index * (keyWidth + gap)
+            if (x >= left && x < left + keyWidth) {
+                inputTarget.sendText(numberLabels[index])
+                return
+            }
+            index++
+        }
+    }
+
+    private fun dispatchLetter(row: Int, x: Float) {
+        val rowIndex = row - 4
+        val keys = layout.rows[rowIndex]
+        val side = (geometry.sidePadding * density).toFloat()
+        val gap = (tokens.shape.keySpacing * density).toFloat()
+        val unitWidth = if (row == 6) shiftLetterUnitWidth() else {
+            (measurement.letterKeyWidthDp * density).toFloat()
+        }
+        var index = 0
+        while (index < keys.size) {
+            val key = keys[index]
+            val left = side + key.x.toFloat() * unitWidth + (index + if (row == 6) 1 else 0) * gap
+            val keyWidth = key.width.toFloat() * unitWidth
+            if (x >= left && x < left + keyWidth) {
+                inputTarget.sendText(key.label)
+                return
+            }
+            index++
+        }
+        if (row == 6) {
+            val left = side + 8.5f * unitWidth + (keys.size + 1) * gap
+            if (x >= left && x < left + 1.5f * unitWidth) inputTarget.deleteBackward()
+        }
+    }
+
+    private fun dispatchBottomRow(x: Float) {
+        val gap = (tokens.shape.keySpacing * density).toFloat()
+        val side = (geometry.sidePadding * density).toFloat()
+        val unitWidth = (width - 2f * side - (bottomLabels.size - 1) * gap) / bottomWeightTotal
+        var left = side
+        var index = 0
+        while (index < bottomLabels.size) {
+            val keyWidth = bottomWeights[index] * unitWidth
+            if (x >= left && x < left + keyWidth) {
+                when (index) {
+                    2 -> inputTarget.sendText(",")
+                    3 -> inputTarget.commitSpace()
+                    4 -> inputTarget.sendText(".")
+                    5 -> inputTarget.commitEnter()
+                }
+                return
+            }
+            left += keyWidth + gap
+            index++
+        }
+    }
+
+    private fun shiftLetterUnitWidth(): Float =
+        (
+            (width / density - 2.0 * geometry.sidePadding - 8.0 * tokens.shape.keySpacing) /
+                geometry.letterColumns * density
+            ).toFloat()
 
     private fun drawHandle(canvas: Canvas) {
         val centerY = (geometry.handleStripHeight * density / 2.0).toFloat()
@@ -271,10 +391,7 @@ class KeyboardView(
     private fun drawShiftLetterRow(canvas: Canvas, top: Float, height: Float, keys: List<LayoutKey>) {
         val side = (geometry.sidePadding * density).toFloat()
         val gap = (tokens.shape.keySpacing * density).toFloat()
-        val unitWidth = (
-            (width / density - 2.0 * geometry.sidePadding - 8.0 * tokens.shape.keySpacing) /
-                geometry.letterColumns * density
-            ).toFloat()
+        val unitWidth = shiftLetterUnitWidth()
         drawKey(canvas, side, top, 1.5f * unitWidth, height, "⇧", true, geometry.iconSize)
         keys.forEachIndexed { index, key ->
             val left = side + key.x.toFloat() * unitWidth + (index + 1) * gap
