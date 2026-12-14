@@ -11,7 +11,7 @@ android {
 
     defaultConfig {
         applicationId = "app.sanskript.keyboard"
-        minSdk = 24
+        minSdk = 26
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"
@@ -38,6 +38,7 @@ android {
 
 dependencies {
     lintChecks(project(":lint-rules"))
+    implementation(project(":theme"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)

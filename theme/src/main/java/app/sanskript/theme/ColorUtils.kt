@@ -4,6 +4,9 @@ import kotlin.math.pow
 
 object ColorUtils {
 
+    /** Converts a theme color hex value to a packed ARGB integer. */
+    fun toArgbInt(hex: String): Int = parseColor(hex).toInt()
+
     fun parseColor(hex: String): Long {
         val cleanHex = hex.trim().removePrefix("#")
         return when (cleanHex.length) {
