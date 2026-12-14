@@ -7,7 +7,7 @@
 - Implementation HEAD before this handoff update: `3ecd919 feat(ime): Stage 2 SLICE 4 InputTarget and input soak [SP08,K04,K05]`.
 - Toolchain: Java 21.0.13.1; Gradle 9.6.0; Kotlin Android plugin 2.2.10 (catalog; Gradle embedded Kotlin 2.3.21); AGP 9.5.3.
 - SDK: app `minSdk=26`, `targetSdk=37`.
-- Device/emulator: none attached when checked; `adb devices -l` output is included below.
+- Device/emulator: one Xiaomi 2409BRN2CA attached (Android 16, API 36); it was not used for Slice 4 because the active IME service does not use the new renderer/adapter. The API 26/34/latest and H-13 device matrix remains untested.
 - Worktree was clean after the Slice 4 commit.
 
 Evidence:
@@ -46,6 +46,14 @@ OS:           Windows 11 10.0 amd64
 COMMAND: adb devices -l
 OUTPUT:
 List of devices attached
+9TRK854H9HRCT4R4       device product:pond_global model:2409BRN2CA device:pond transport_id:2
+
+COMMAND: adb shell getprop ro.product.model; adb shell getprop ro.build.version.sdk; adb shell getprop ro.build.version.release; adb shell getprop ro.product.manufacturer
+OUTPUT:
+2409BRN2CA
+36
+16
+Xiaomi
 ```
 
 ## 2. STAGE GATE TABLE
@@ -54,8 +62,8 @@ Stage 2 gate wording is from `docs/06_BUILD_PLAN.md` §Stage 2.
 
 | Item | Status | Evidence | Registry IDs |
 |---|---|---|---|
-| IME window spike: overlay, both insets, touch region, host passthrough | PARTIAL | `SanskriptIME.onComputeInsets` sets both insets and `TOUCHABLE_INSETS_REGION`; `KeyboardView.fillTouchableRegion` sets the region. Runtime behavior is NOT RUN because `adb devices -l` listed no devices. | SP01 |
-| Install/select and type in Chrome, Notes, WhatsApp, and Termux | UNVERIFIED | No device/emulator. The debug APK assembles; no install or app interaction was run. | SP01 |
+| IME window spike: overlay, both insets, touch region, host passthrough | PARTIAL | `SanskriptIME.onComputeInsets` sets both insets and `TOUCHABLE_INSETS_REGION`; `KeyboardView.fillTouchableRegion` sets the region. Runtime behavior was not run; one API 36 Xiaomi is attached, while API 26/34/latest and H-13 coverage remain outstanding. | SP01 |
+| Install/select and type in Chrome, Notes, WhatsApp, and Termux | UNVERIFIED | One device is attached; no install or app interaction was run. The debug APK assembles. | SP01 |
 | Nine rows rendered from QWERTY JSON; 3 phone sizes and tablet | PARTIAL | `:keyboard-view` contains a themed nine-row renderer, layout-based key hit handling, and pure-JVM geometry tests. It is not connected to `SanskriptIME`; no screenshot, 600dp/tablet, or device rendering test was run. | K01, K03–K06, UI01 |
 | Basic text, Space, Backspace, Enter, Shift; secure/field adaptation | PARTIAL | Slice 1 handles characters, Space, Backspace, and Enter in code. Shift and field adaptation are not implemented. Device input was not tested. | K01–K06, K10 |
 | `InputTarget` abstraction and 10,000-character no-loss soak | PARTIAL | `:ime` defines `InputTarget` and an `InputConnectionTarget` adapter; the test fake verifies mixed text/space/enter/delete ordering and 10,000 received characters with the expected 100 deletes. The adapter is not yet wired into the active app service. | SP08 |
@@ -63,7 +71,7 @@ Stage 2 gate wording is from `docs/06_BUILD_PLAN.md` §Stage 2.
 | Icon-first rows, 24dp glyphs and 48dp targets | PARTIAL | The module renderer draws toolbar/editorial glyphs from theme sizes, but it does not yet use the icon catalog, expose touch targets, or implement accessibility descriptions. | IC01, IC05 |
 | S-Panel shell and overlay region | PARTIAL | Slice 1 draws a token-colored panel rectangle; no S-Panel shell/module UI exists. | SP01, SP02 |
 | Auto-pair, adaptive collapse, tremor/sunlight/walking groundwork | MISSING | Not implemented in this slice. | XT08, XU01, XA02, XA04, XA05 |
-| Stage 2 device-size, 10k soak, and frame-budget gate | UNVERIFIED | No device/emulator was available; no soak or frame benchmark was run. | K31 and Stage 2 gate IDs above |
+| Stage 2 device-size, 10k soak, and frame-budget gate | UNVERIFIED | The unit soak passes, but the device matrix and frame benchmark were not run. One API 36 Xiaomi is attached; no runtime validation was performed. | K31 and Stage 2 gate IDs above |
 
 ## 3. MODULES
 
@@ -154,7 +162,7 @@ BUILD SUCCESSFUL in 21s
 
 ## 6. TRAPS & GOTCHAS
 
-- Use Windows paths and `.\gradlew.bat`; `adb devices -l` currently returns no attached devices.
+- Use Windows paths and `.\gradlew.bat`; the latest `adb devices -l` snapshot lists one Xiaomi 2409BRN2CA, Android 16/API 36.
 - A build emitted this non-fatal packaging warning once: `Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so.`
 - Git emitted non-fatal LF-to-CRLF notices for `app/build.gradle.kts` and `gradle/libs.versions.toml`.
 - The app compiles with `minSdk=26`; `keyboard-layouts/build.gradle.kts` still declares `minSdk=24`.
@@ -162,7 +170,7 @@ BUILD SUCCESSFUL in 21s
 
 ## 7. KNOWN GAPS
 
-1. **High:** SP01 resize/passthrough behavior is not verified on API 26, 34, latest, or OEM devices.
+1. **High:** SP01 resize/passthrough behavior is not verified on API 26, 34, latest, or the H-13 OEM matrix. One API 36 Xiaomi is attached but has not been tested.
 2. **High:** The nine-row `:keyboard-view` renderer is not connected to `SanskriptIME`; Canvas appearance, tap targets, accessibility, and device rendering remain unverified.
 3. **High:** `InputTarget` and its 10,000-character soak are implemented and unit-tested, but the adapter and new renderer are not wired into the active IME service; the soak does not exercise Android `InputConnection`.
 4. **High:** IME switch, Back hierarchy, nav-bar color/edge-to-edge, and field adaptation are missing.
