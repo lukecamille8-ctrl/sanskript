@@ -1,0 +1,8 @@
+[INFO] Starting verification tool verify_project.py
+[INFO] Skipping Gradle execution (--skip-gradle)
+[PASS] Test suite passed successfully: total tests=15
+[PASS] Registry count check: found 490 feature rows in docs/02_FEATURE_REGISTRY.md
+[PASS] Secrets scan passed: no hardcoded secrets found in src/main/**/*.kt
+[PASS] Permissions scan passed: no forbidden permissions/services found in AndroidManifest.xml files
+[PASS] Registry count matches or exceeds baseline (490 >= 490)
+SUMMARY: PASS | tests=15, registry_features=490, violations=0
