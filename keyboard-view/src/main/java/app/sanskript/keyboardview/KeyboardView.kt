@@ -462,6 +462,14 @@ class KeyboardView(
     private var navigationInsetBottomPx = 0
     private var measurement = measureInitial()
     private var touchDownRow = -1
+    private var shifted = false
+    private var capsLock = false
+    private val deleteRepeat = object : Runnable {
+        override fun run() {
+            inputTarget.deleteBackward()
+            touchHandler.postDelayed(this, 60)
+        }
+    }
     private val touchHandler = Handler(Looper.getMainLooper())
     private var pressedBottomKeyIndex = -1
     private var imePickerLongPressTriggered = false
@@ -576,6 +584,19 @@ class KeyboardView(
                         ViewConfiguration.getLongPressTimeout().toLong()
                     )
                 }
+                if (touchDownRow == 6) {
+                    val keys = layout.rows[2]
+                    val hit = KeyboardStackGeometry.letterKeyIndexAtDp(
+                        xDp = (event.x / density).toDouble(),
+                        row = 6,
+                        keys = keys,
+                        measurement = measurement,
+                        letterColumns = geometry.letterColumns
+                    )
+                    if (hit == keys.size) {
+                        touchHandler.postDelayed(deleteRepeat, 400)
+                    }
+                }
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
@@ -584,10 +605,12 @@ class KeyboardView(
                 ) {
                     touchHandler.removeCallbacks(imePickerLongPress)
                 }
+                touchHandler.removeCallbacks(deleteRepeat)
                 return true
             }
             MotionEvent.ACTION_UP -> {
                 touchHandler.removeCallbacks(imePickerLongPress)
+                touchHandler.removeCallbacks(deleteRepeat)
                 if (!imePickerLongPressTriggered &&
                     touchDownRow >= 0 &&
                     touchDownRow == rowAtY(event.y)
@@ -601,6 +624,7 @@ class KeyboardView(
             }
             MotionEvent.ACTION_CANCEL -> {
                 touchHandler.removeCallbacks(imePickerLongPress)
+                touchHandler.removeCallbacks(deleteRepeat)
                 touchDownRow = -1
                 pressedBottomKeyIndex = -1
                 imePickerLongPressTriggered = false
@@ -679,7 +703,12 @@ class KeyboardView(
             letterColumns = geometry.letterColumns
         )
         if (hitIndex in keys.indices) {
-            inputTarget.sendText(keys[hitIndex].label)
+            val label = keys[hitIndex].label
+            inputTarget.sendText(if (shifted) label.uppercase() else label)
+            if (shifted && !capsLock) shifted = false
+        } else if (row == 6 && hitIndex == -1) {
+            shifted = !shifted
+            invalidate()
         } else if (row == 6 && hitIndex == keys.size) {
             inputTarget.deleteBackward()
         }
