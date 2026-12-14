@@ -38,6 +38,9 @@ android {
 
 dependencies {
     lintChecks(project(":lint-rules"))
+    implementation(project(":ime"))
+    implementation(project(":keyboard-layouts"))
+    implementation(project(":keyboard-view"))
     implementation(project(":theme"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)

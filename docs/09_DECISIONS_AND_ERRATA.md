@@ -47,6 +47,7 @@ Agent: record any new decision as an ADR in `docs/DECISIONS/`. Owner can overrul
 | D-40 | v1.5 editorial decision: Secret Code + Sound Board default visibility | Moved from the default Tools Strip/toolbar catalog into the opt-in Delight Station (off by default); IDs/behavior unchanged, only default visibility moved — a professional keyboard earns playfulness optionally, not by default |
 | D-41 | How to add 209 features without clutter | Station architecture (one toggle, one preview, one search index, one "My Bench" shelf per owner's "you are the real designer" authorization) — the actual mechanism, not just more menu rows |
 | D-42 | Scope boundary at 600 features | No gamification beyond private streaks; no mini-games/social-feed/crypto-trading/medical-diagnosis/legal-advice-generation/autonomous-auto-posting — listed in full in 26§5, consistent with the 17§12 exclusion list |
+| D-43 | Owner's light keyboard reference vs D-11 System Default | CR-0001: initial keyboard appearance uses Paper independent of night mode; Graphite remains available in tokens, with theme selection deferred |
 
 ## B. Errata in source documents (do NOT encode these mistakes as tests)
 1. D1 Example 8: "sckool→school" is a **substitution k→h** (k,h are two keys apart), not an insertion; the doc's own scratch text ("Wait…") is noise. Treat as a weighted-edit + dictionary case.

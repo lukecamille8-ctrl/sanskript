@@ -40,6 +40,11 @@ class KeyboardStackGeometryTest {
     }
 
     @Test
+    fun totalHeightReservesNavigationInsetBelowKeyboardRows() {
+        assertEquals(832, KeyboardStackGeometry.totalHeightPx(404.0, 2f, 24))
+    }
+
+    @Test
     fun inputTargetRecordsOperationsInOrderAndDeletesOneCharacter() {
         val target = RecordingInputTarget()
 

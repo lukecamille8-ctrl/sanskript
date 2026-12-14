@@ -30,3 +30,4 @@ AUTH-H-7 | Privacy policy + deletion page | Blocks: Release / AU08 | Agent meanw
 AUTH-H-8 | Test accounts (Google, Microsoft personal + work, Apple ID) | Blocks: Integration auth testing | Agent meanwhile: FakeIdentityService unit/UI tests
 AUTH-H-9 | Verification of any sensitive Google scopes (Drive) | Blocks: XD01 cloud backup | Agent meanwhile: File export/import backup
 AUTH-H-10 | Branding assets approval for login buttons | Blocks: Release | Agent meanwhile: Standard system assets
+H-21 | Approve installing the updated Sanskript debug APK on the connected Xiaomi device | The Android install approval was canceled, so the new keyboard appearance and navigation inset cannot be inspected on-device | Unlock the phone, approve the pending Sanskript debug update if Android prompts, then reopen the Sanskript test field without typing | K01, K03–K06, K30, UI01, SP01 | Host-side tests/builds; do not retry or bypass the approval prompt

@@ -98,4 +98,39 @@ data class ThemeTokens(
     val effects: ThemeEffects = ThemeEffects(),
     val experience: ThemeExperience = ThemeExperience(),
     val keyboardGeometry: ThemeKeyboardGeometry = ThemeKeyboardGeometry()
-)
+) {
+    companion object {
+        /** Creates the warm light palette requested for the initial keyboard appearance. */
+        fun paper(): ThemeTokens = ThemeTokens(
+            id = "sanskript.paper",
+            name = "Paper",
+            appearance = "light",
+            colors = ThemeColors().copy(
+                keyboardBackground = "#D9CEC4",
+                keyBackground = "#F4F0EC",
+                keyPressedBackground = "#E8E1D9",
+                functionKeyBackground = "#D1C6BC",
+                keyText = "#111411",
+                keySecondaryText = "#4A4F4B",
+                accent = "#5C7A00",
+                onAccent = "#FFFFFF",
+                popupBackground = "#F3F4EE",
+                popupText = "#111411",
+                toolbarBackground = "#D9CEC4",
+                toolbarIcon = "#4A4F4B",
+                suggestionBackground = "#D9CEC4",
+                suggestionText = "#111411",
+                spanelBackground = "#D9CEC4",
+                spanelSurface = "#F3F4EE",
+                spanelText = "#111411",
+                spanelSecondaryText = "#4A4F4B"
+            )
+        )
+
+        /** Creates the built-in system appearance tokens for the current Android light/dark mode. */
+        fun systemDefault(isDark: Boolean): ThemeTokens {
+            if (isDark) return ThemeTokens()
+            return paper()
+        }
+    }
+}

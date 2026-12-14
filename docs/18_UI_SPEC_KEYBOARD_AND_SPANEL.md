@@ -15,6 +15,8 @@ Reference device = 411×914dp (e.g., Pixel-class). All values are **design token
 | Hairlines | 1dp `keyBorder` @ 12–16% alpha between R1/R2/R3 |
 | Motion | 150–250ms ease-out, key press 0ms |
 
+Visual direction: the initial keyboard uses the warm Paper palette, with distinct rounded keycaps and function keys, independent of system night mode. Preserve the nine-row geometry below; this is a Sanskript keyboard, not a copy of another keyboard's layout or assets. Do not display an empty S-Panel placeholder as a large solid block. The navigation bar uses the keyboard background and the bottom system inset is reserved below R9.
+
 ## 2. Keyboard stack — geometry (heights in dp)
 ```
 ┌──────────── handle strip 14 ─────────────┐  ▬ (pill 28×3) + 3 dots = which rows are collapsed

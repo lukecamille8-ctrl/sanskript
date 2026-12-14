@@ -3,9 +3,11 @@ package app.sanskript.keyboardview
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.os.Build
 import android.util.TypedValue
 import android.view.MotionEvent
 import android.view.View
+import android.view.WindowInsets
 import app.sanskript.ime.InputTarget
 import app.sanskript.keyboardlayouts.KeyboardLayout
 import app.sanskript.keyboardlayouts.LayoutKey
@@ -87,6 +89,16 @@ object KeyboardStackGeometry {
         )
     }
 
+    /** Adds the device navigation inset below the measured keyboard stack. */
+    fun totalHeightPx(stackHeightDp: Double, density: Float, bottomInsetPx: Int): Int {
+        require(stackHeightDp.isFinite() && stackHeightDp > 0.0) {
+            "stackHeightDp must be finite and positive"
+        }
+        require(density.isFinite() && density > 0f) { "density must be finite and positive" }
+        require(bottomInsetPx >= 0) { "bottomInsetPx must not be negative" }
+        return (stackHeightDp * density).roundToInt() + bottomInsetPx
+    }
+
     private const val ROW_COUNT = 9
 }
 
@@ -130,6 +142,29 @@ class KeyboardView(
         tokens
     )
     private var touchDownRow = -1
+    private var navigationInsetBottomPx = 0
+
+    /** Top inset of the key rows, below the toolbar and suggestion rows, in pixels. */
+    val keyboardRowsTopInsetPx: Int
+        get() = (measurement.rowTopsDp[3] * density).roundToInt()
+
+    override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
+        val navigationInsets = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val type = WindowInsets.Type.navigationBars()
+            maxOf(
+                insets.getInsets(type).bottom,
+                insets.getInsetsIgnoringVisibility(type).bottom
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            insets.systemWindowInsetBottom
+        }
+        if (navigationInsetBottomPx != navigationInsets) {
+            navigationInsetBottomPx = navigationInsets
+            requestLayout()
+        }
+        return super.onApplyWindowInsets(insets)
+    }
 
     init {
         require(layout.rows.size >= 3) { "Keyboard layout must provide three letter rows" }
@@ -146,7 +181,11 @@ class KeyboardView(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val widthPx = resolveSize(resources.displayMetrics.widthPixels, widthMeasureSpec)
         measurement = KeyboardStackGeometry.measure((widthPx / density).toDouble(), preset, tokens)
-        val heightPx = (measurement.stackHeightDp * density).roundToInt()
+        val heightPx = KeyboardStackGeometry.totalHeightPx(
+            measurement.stackHeightDp,
+            density,
+            navigationInsetBottomPx
+        )
         setMeasuredDimension(widthPx, resolveSize(heightPx, heightMeasureSpec))
     }
 

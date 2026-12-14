@@ -14,6 +14,31 @@ class ThemeContrastTest {
     }
 
     @Test
+    fun systemDefaultLightTheme_usesPaperPaletteAndPassesContrast() {
+        val tokens = ThemeTokens.paper()
+
+        assertEquals("light", tokens.appearance)
+        assertEquals("#D9CEC4", tokens.colors.keyboardBackground)
+        assertEquals("#F4F0EC", tokens.colors.keyBackground)
+        assertTrue(
+            "Paper theme should pass contrast validation",
+            ThemeSchemaValidator.validateTokens(tokens) is ValidationResult.Success
+        )
+        assertTrue(
+            "Paper keycaps should remain distinct from the background",
+            ColorUtils.calculateContrast(tokens.colors.keyBackground, tokens.colors.keyboardBackground) >= 1.3
+        )
+    }
+
+    @Test
+    fun systemDefaultDarkTheme_usesGraphitePalette() {
+        val tokens = ThemeTokens.systemDefault(isDark = true)
+
+        assertEquals("dark", tokens.appearance)
+        assertEquals(ThemeTokens(), tokens)
+    }
+
+    @Test
     fun calculateContrast_accurateValues() {
         val white = "#FFFFFF"
         val black = "#000000"
