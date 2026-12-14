@@ -8,6 +8,7 @@ import android.os.Looper
 import android.util.Log
 import android.view.KeyEvent
 import android.view.View
+import android.view.WindowInsetsController
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import app.sanskript.ime.BackPressHierarchy
@@ -105,7 +106,7 @@ class SanskriptIME : InputMethodService() {
         val renderer = rendererKeyboardView ?: return
         if (renderer.width == 0 || renderer.height == 0) return
         renderer.getLocationInWindow(inputViewLocation)
-        val keyboardTop = inputViewLocation[1] + renderer.keyboardRowsTopInsetPx
+        val keyboardTop = inputViewLocation[1]
         outInsets.contentTopInsets = keyboardTop
         outInsets.visibleTopInsets = keyboardTop
         outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
@@ -154,6 +155,13 @@ class SanskriptIME : InputMethodService() {
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             inputWindow.isNavigationBarContrastEnforced = false
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val isLightBg = ColorUtils.calculateLuminance(tokens.colors.keyboardBackground) > 0.5
+            inputWindow.insetsController?.setSystemBarsAppearance(
+                if (isLightBg) WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS else 0,
+                WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            )
         }
     }
 

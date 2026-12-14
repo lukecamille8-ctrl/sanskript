@@ -475,7 +475,7 @@ class KeyboardView(
         val leftInset: Int
         val rightInset: Int
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val navType = WindowInsets.Type.navigationBars()
+            val navType = WindowInsets.Type.navigationBars() or WindowInsets.Type.captionBar()
             val cutoutType = WindowInsets.Type.displayCutout()
             val navVisible = insets.getInsets(navType)
             val navIgnoring = insets.getInsetsIgnoringVisibility(navType)
@@ -516,12 +516,11 @@ class KeyboardView(
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val (windowWidthPx, windowHeightPx) = usableWindowSizePx()
-        val widthPx = resolveSize(windowWidthPx, widthMeasureSpec)
-        val heightPx = resolveSize(windowHeightPx, heightMeasureSpec)
+        val (screenWidthPx, screenHeightPx) = usableWindowSizePx()
+        val widthPx = resolveSize(screenWidthPx, widthMeasureSpec)
         measurement = KeyboardStackGeometry.measure(
             widthDp = (widthPx / density).toDouble(),
-            heightDp = (heightPx / density).toDouble(),
+            heightDp = (screenHeightPx / density).toDouble(),
             preset = preset,
             tokens = tokens,
             leftInsetDp = (safeInsetLeftPx / density).toDouble(),
@@ -623,10 +622,10 @@ class KeyboardView(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val windowManager = context.getSystemService(WindowManager::class.java)
             if (windowManager != null) {
-                val metrics = windowManager.currentWindowMetrics
+                val metrics = windowManager.maximumWindowMetrics
                 val bounds = metrics.bounds
                 val sysInsets = metrics.windowInsets.getInsetsIgnoringVisibility(
-                    WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
+                    WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout()
                 )
                 val usableWidth = bounds.width().coerceAtLeast(1)
                 val usableHeight = (bounds.height() - sysInsets.top - sysInsets.bottom).coerceAtLeast(1)
