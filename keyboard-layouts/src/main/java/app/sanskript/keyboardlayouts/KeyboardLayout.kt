@@ -70,7 +70,56 @@ data class KeyboardLayout(
         return horizontalGap <= GEOMETRY_EPSILON && verticalGap <= GEOMETRY_EPSILON
     }
 
-    private companion object {
+    companion object {
+        /**
+         * Returns the synchronous first-frame QWERTY fallback while the canonical JSON is parsed off-main-thread.
+         * The fallback is covered by a parity test against the bundled asset.
+         */
+        fun defaultQwerty(): KeyboardLayout {
+            val accents = mapOf(
+                "a" to listOf("á", "à", "â", "ä", "æ", "å"),
+                "c" to listOf("ç"),
+                "e" to listOf("é", "è", "ê", "ë"),
+                "i" to listOf("í", "ì", "î", "ï"),
+                "n" to listOf("ñ"),
+                "o" to listOf("ó", "ò", "ô", "ö"),
+                "u" to listOf("ú", "ù", "û", "ü")
+            )
+            fun row(labels: String, y: Double, xOffset: Double, numberAlternates: Boolean = false): List<LayoutKey> =
+                labels.mapIndexed { index, label ->
+                    val id = label.toString()
+                    LayoutKey(
+                        id = id,
+                        label = id,
+                        x = xOffset + index,
+                        y = y,
+                        width = 1.0,
+                        height = 1.0,
+                        longPress = if (numberAlternates) {
+                            listOf(if (index == 9) "0" else (index + 1).toString())
+                        } else {
+                            emptyList()
+                        },
+                        accents = accents[id].orEmpty()
+                    )
+                }
+
+            return KeyboardLayout(
+                id = "qwerty",
+                name = "QWERTY",
+                script = "Latin",
+                direction = "ltr",
+                rows = listOf(
+                    row("qwertyuiop", y = 0.0, xOffset = 0.0, numberAlternates = true),
+                    row("asdfghjkl", y = 1.0, xOffset = 0.5),
+                    row("zxcvbnm", y = 2.0, xOffset = 1.5)
+                ),
+                punctuationPopup = listOf(",", ".", "?", "!", ";", ":", "'", "\""),
+                numberSystem = "latin",
+                spacing = 4.0
+            )
+        }
+
         const val GEOMETRY_EPSILON = 0.000001
     }
 }

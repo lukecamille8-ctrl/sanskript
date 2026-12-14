@@ -6,9 +6,12 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import app.sanskript.ime.BackPressHierarchy
+import app.sanskript.ime.ImeBackLayer
 import app.sanskript.ime.InputConnectionTarget
 import app.sanskript.keyboardlayouts.KeyboardLayout
 import app.sanskript.keyboardlayouts.KeyboardLayoutParser
@@ -20,7 +23,6 @@ import java.io.IOException
 import java.util.concurrent.Executors
 
 class SanskriptIME : InputMethodService() {
-    private var legacyKeyboardView: KeyboardView? = null
     private var rendererKeyboardView: RendererKeyboardView? = null
     private var inputView: View? = null
     private var layout: KeyboardLayout? = null
@@ -30,6 +32,16 @@ class SanskriptIME : InputMethodService() {
         Thread(runnable, "SanskriptLayoutLoader").apply { isDaemon = true }
     }
     private var destroyed = false
+    private val backPressHierarchy by lazy {
+        BackPressHierarchy(
+            mapOf(
+                ImeBackLayer.KEYBOARD to {
+                    requestHideSelf(0)
+                    true
+                }
+            )
+        )
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -58,18 +70,28 @@ class SanskriptIME : InputMethodService() {
     }
 
     override fun onCreateInputView(): View {
-        val view = layout?.let(::createRenderer) ?: createLegacyView()
+        val view = createRenderer(layout ?: KeyboardLayout.defaultQwerty())
         inputView = view
         return view
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        val loadedLayout = layout ?: return
         if (rendererKeyboardView == null) return
+        val loadedLayout = layout ?: KeyboardLayout.defaultQwerty()
         val view = createRenderer(loadedLayout)
         inputView = view
         setInputView(view)
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                backPressHierarchy.handleBack()
+            }
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
     }
 
     override fun onDestroy() {
@@ -80,47 +102,19 @@ class SanskriptIME : InputMethodService() {
 
     override fun onComputeInsets(outInsets: Insets) {
         super.onComputeInsets(outInsets)
-        val renderer = rendererKeyboardView
-        if (renderer != null && renderer.width > 0 && renderer.height > 0) {
-            renderer.getLocationInWindow(inputViewLocation)
-            val keyboardTop = inputViewLocation[1] + renderer.keyboardRowsTopInsetPx
-            outInsets.contentTopInsets = keyboardTop
-            outInsets.visibleTopInsets = keyboardTop
-            outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
-            outInsets.touchableRegion.set(
-                inputViewLocation[0],
-                inputViewLocation[1],
-                inputViewLocation[0] + renderer.width,
-                inputViewLocation[1] + renderer.height
-            )
-            return
-        }
-
-        val spikeView = legacyKeyboardView ?: return
-        if (spikeView.width == 0 || spikeView.height == 0) return
-        spikeView.getLocationInWindow(inputViewLocation)
-        val keyboardTop = inputViewLocation[1] + spikeView.keyboardTopInset
+        val renderer = rendererKeyboardView ?: return
+        if (renderer.width == 0 || renderer.height == 0) return
+        renderer.getLocationInWindow(inputViewLocation)
+        val keyboardTop = inputViewLocation[1] + renderer.keyboardRowsTopInsetPx
         outInsets.contentTopInsets = keyboardTop
         outInsets.visibleTopInsets = keyboardTop
         outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
-        spikeView.fillTouchableRegion(
-            outInsets.touchableRegion,
+        outInsets.touchableRegion.set(
             inputViewLocation[0],
-            inputViewLocation[1]
+            inputViewLocation[1],
+            inputViewLocation[0] + renderer.width,
+            inputViewLocation[1] + renderer.height
         )
-    }
-
-    private fun createLegacyView(): View {
-        val tokens = ThemeTokens.paper()
-        applyNavigationBarColor(tokens)
-        return KeyboardView(this, tokens) { action ->
-            when (action) {
-                KeyboardKeyAction.BACKSPACE -> currentInputConnection?.deleteSurroundingText(1, 0)
-                KeyboardKeyAction.SPACE -> currentInputConnection?.commitText(" ", 1)
-                KeyboardKeyAction.ENTER -> sendDefaultEditorAction(true)
-                is KeyboardKeyAction.Character -> currentInputConnection?.commitText(action.value, 1)
-            }
-        }.also { legacyKeyboardView = it }
     }
 
     private fun createRenderer(layout: KeyboardLayout): RendererKeyboardView {
@@ -132,11 +126,10 @@ class SanskriptIME : InputMethodService() {
                 if (action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED) {
                     sendDefaultEditorAction(true)
                 } else {
-                    currentInputConnection?.commitText("\n", 1) ?: false
+                    false
                 }
             }
         )
-        legacyKeyboardView = null
         val tokens = ThemeTokens.paper()
         applyNavigationBarColor(tokens)
         return RendererKeyboardView(

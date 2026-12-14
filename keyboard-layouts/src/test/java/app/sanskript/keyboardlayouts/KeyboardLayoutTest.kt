@@ -20,6 +20,11 @@ class KeyboardLayoutTest {
     }
 
     @Test
+    fun synchronousQwertyFallbackMatchesTheBundledJson() {
+        assertEquals(KeyboardLayoutParser.parse(qwertyJson()), KeyboardLayout.defaultQwerty())
+    }
+
+    @Test
     fun scalesKeyUnitGeometryUsingLiveKeyDimensions() {
         val layout = KeyboardLayoutParser.parse(qwertyJson())
         val qwertyKey = layout.keys.first { it.id == "q" }

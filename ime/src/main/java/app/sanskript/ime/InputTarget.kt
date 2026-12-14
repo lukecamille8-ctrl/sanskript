@@ -22,7 +22,7 @@ interface InputTarget {
  * configured action before falling back to inserting a newline.
  *
  * @param inputConnection Provides the current editor connection.
- * @param enterAction Performs the editor action or inserts a newline.
+ * @param enterAction Performs the active editor action, returning false when a newline should be inserted.
  */
 class InputConnectionTarget(
     private val inputConnection: () -> android.view.inputmethod.InputConnection?,
@@ -34,7 +34,8 @@ class InputConnectionTarget(
     override fun deleteBackward(): Boolean =
         inputConnection()?.deleteSurroundingText(1, 0) ?: false
 
-    override fun commitEnter(): Boolean = enterAction()
+    override fun commitEnter(): Boolean =
+        if (enterAction()) true else sendText("\n")
 
     override fun commitSpace(): Boolean = sendText(" ")
 }
