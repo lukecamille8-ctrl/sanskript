@@ -50,7 +50,7 @@ object ToolbarMetrics {
     const val MIC_SLOT_RATIO: Float = 0.66f
 
     /** Microphone glyph box as a fraction of the mic chip height. */
-    const val MIC_GLYPH_RATIO: Float = 0.62f
+    const val MIC_GLYPH_RATIO: Float = 0.72f
 
     /** Extra ink scale inside the glyph box, so marks fill 5% more of their box. */
     const val INK_GAIN: Float = 1.05f

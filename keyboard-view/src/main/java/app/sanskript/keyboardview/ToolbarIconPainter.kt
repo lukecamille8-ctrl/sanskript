@@ -34,7 +34,6 @@ internal class ToolbarIconPainter {
     private val aiSparkle = materialPath(MaterialToolbarPaths.AUTO_AWESOME)
     private val clipboard = materialPath(MaterialToolbarPaths.CLIPBOARD)
     private val translate = materialPath(MaterialToolbarPaths.TRANSLATE)
-    private val calculator = materialPath(MaterialToolbarPaths.CALCULATOR)
     private val magnifier = materialPath(MaterialToolbarPaths.SEARCH)
     private val mic = materialPath(MaterialToolbarPaths.MIC)
 
@@ -69,7 +68,7 @@ internal class ToolbarIconPainter {
                 drawHeroChip(canvas, pillPx, accentColor)
                 drawMaterial(canvas, sizePx) { canvas.drawPath(aiSparkle, fill) }
             }
-            ToolbarTool.CALCULATOR -> drawMaterial(canvas, sizePx) { canvas.drawPath(calculator, fill) }
+            ToolbarTool.CALCULATOR -> drawMaterial(canvas, sizePx) { drawOutlinedCalculator(canvas) }
             ToolbarTool.SEARCH -> drawMaterial(canvas, sizePx) { canvas.drawPath(magnifier, fill) }
             ToolbarTool.MIC -> {
                 val chipPx = sizePx / ToolbarMetrics.MIC_GLYPH_RATIO
@@ -164,6 +163,29 @@ internal class ToolbarIconPainter {
         canvas.drawRoundRect(left, 8.4f, longRight, 8.4f + barH, r, r, fill)
         canvas.drawRoundRect(left, 11.9f, longRight, 11.9f + barH, r, r, fill)
         canvas.drawRoundRect(left, 15.4f, shortRight, 15.4f + barH, r, r, fill)
+    }
+
+    /**
+     * Calculator drawn in the reference's lighter outline language (stroke frame,
+     * display band, − + − = marks) instead of the heavy filled Material glyph.
+     * Runs inside the scaled 24-unit space, so stroke widths are in icon units and
+     * render at the same optical weight as the other outlined icons.
+     */
+    private fun drawOutlinedCalculator(canvas: Canvas) {
+        stroke.color = fill.color
+        stroke.strokeWidth = 1.7f
+        // Frame
+        canvas.drawRoundRect(4f, 3f, 20f, 21f, 2.4f, 2.4f, stroke)
+        // Display separator
+        canvas.drawLine(4f, 9f, 20f, 9f, stroke)
+        // Marks: −  +  /  −  =
+        canvas.drawLine(7f, 12.4f, 10.6f, 12.4f, stroke)
+        canvas.drawLine(13.4f, 12.9f, 17f, 12.9f, stroke)
+        canvas.drawLine(15.2f, 11.1f, 15.2f, 14.7f, stroke)
+        canvas.drawLine(7f, 17.6f, 10.6f, 17.6f, stroke)
+        canvas.drawLine(13.4f, 16.8f, 17f, 16.8f, stroke)
+        canvas.drawLine(13.4f, 18.6f, 17f, 18.6f, stroke)
+        stroke.strokeWidth = STROKE
     }
 
     private companion object {
