@@ -15,3 +15,4 @@
 
 ## Fonts, icons, sounds, models
 - Not added in Stage 3. When added, record the exact asset, licence text, source URL, version and attribution here and in the SBOM (Stage 10 gate).
+- Toolbar and key glyphs (CR-0002): drawn as original `Path` data in the visual language of **Google Material Symbols Rounded** (icons `grid_view`, `content_paste`, `translate`, `calculator`, `search`, `mic`, `language`). No asset files are bundled; the shapes are redrawn by hand in `:keyboard-view`. Design attribution: Material Symbols by Google, licensed **Apache-2.0** (https://github.com/google/material-design-icons). Apache-2.0 notice is reproduced in the repository's license notices at distribution time.

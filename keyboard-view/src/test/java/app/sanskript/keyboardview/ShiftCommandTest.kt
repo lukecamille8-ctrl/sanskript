@@ -14,19 +14,62 @@ class ShiftCommandTest {
     }
 
     @Test
-    fun shiftTapCyclesThroughModes() {
+    fun singleTapActivatesOneShot() {
         assertEquals(ShiftMode.OFF, state.mode)
-        state.handleShiftTap()
+        state.handleShiftTap(1000L)
+        assertEquals(ShiftMode.ONE_SHOT, state.mode)
+    }
+
+    @Test
+    fun doubleTapActivatesCapsLock() {
+        assertEquals(ShiftMode.OFF, state.mode)
+        state.handleShiftTap(1000L)
+        assertEquals(ShiftMode.ONE_SHOT, state.mode)
+
+        // Second tap within 300ms
+        state.handleShiftTap(1150L)
+        assertEquals(ShiftMode.CAPS_LOCK, state.mode)
+    }
+
+    @Test
+    fun tapAfterDoubleTapTimeoutRevertsToOff() {
+        state.handleShiftTap(1000L)
+        assertEquals(ShiftMode.ONE_SHOT, state.mode)
+
+        // Second tap after 500ms (exceeding double-tap threshold)
+        state.handleShiftTap(1550L)
+        assertEquals(ShiftMode.OFF, state.mode)
+    }
+
+    @Test
+    fun singleTapOnCapsLockDeactivates() {
+        state.handleShiftTap(1000L)
+        state.handleShiftTap(1100L)
+        assertEquals(ShiftMode.CAPS_LOCK, state.mode)
+
+        state.handleShiftTap(2000L)
+        assertEquals(ShiftMode.OFF, state.mode)
+    }
+
+    @Test
+    fun letterComposedRevertsOneShotButNotCapsLock() {
+        state.handleShiftTap(1000L)
         assertEquals(ShiftMode.ONE_SHOT, state.mode)
         state.handleLetterComposed()
         assertEquals(ShiftMode.OFF, state.mode)
 
-        state.handleShiftTap()
-        assertEquals(ShiftMode.ONE_SHOT, state.mode)
-        state.handleShiftTap()
+        state.handleShiftTap(1000L)
+        state.handleShiftTap(1100L)
         assertEquals(ShiftMode.CAPS_LOCK, state.mode)
-        state.handleShiftTap()
+        state.handleLetterComposed()
+        assertEquals(ShiftMode.CAPS_LOCK, state.mode)
+    }
+
+    @Test
+    fun autoCapitalizeTrigger() {
         assertEquals(ShiftMode.OFF, state.mode)
+        state.triggerAutoCapitalize()
+        assertEquals(ShiftMode.ONE_SHOT, state.mode)
     }
 
     @Test

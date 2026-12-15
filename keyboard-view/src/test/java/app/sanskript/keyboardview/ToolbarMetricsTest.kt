@@ -7,19 +7,20 @@ import org.junit.Test
 class ToolbarMetricsTest {
     @Test
     fun standardGlyphTracksRowHeight() {
-        // 360dp phone: 40dp baseline row scales to about 30dp, slot is about 50dp.
-        assertEquals(24.0f, ToolbarMetrics.glyphPx(rowHeightPx = 30f, slotWidthPx = 50f), 0.01f)
-        // 411dp reference: taller row keeps the same proportion.
-        assertEquals(27.12f, ToolbarMetrics.glyphPx(rowHeightPx = 33.9f, slotWidthPx = 57.9f), 0.01f)
+        // CR-0002 reference proportion: glyph ink reads at about 38-40% of the row height,
+        // so the 24-unit box is 55% of the row. 40dp baseline row, 50dp slot.
+        assertEquals(22.0f, ToolbarMetrics.glyphPx(rowHeightPx = 40f, slotWidthPx = 50f), 0.01f)
+        assertEquals(18.65f, ToolbarMetrics.glyphPx(rowHeightPx = 33.9f, slotWidthPx = 57.9f), 0.01f)
     }
 
     @Test
-    fun glyphGrowsBeyondTheOldCompactCapOnPhones() {
-        // Regression: the old formula capped the glyph at compactIconSize (22dp) and
-        // bound it to 0.56 × row height, which drew ~17dp marks at 360dp.
-        val oldPhoneGlyph = minOf(22f, 30f * 0.56f)
-        val newPhoneGlyph = ToolbarMetrics.glyphPx(rowHeightPx = 30f, slotWidthPx = 50.6f)
-        assertTrue(newPhoneGlyph >= oldPhoneGlyph * 1.4f)
+    fun glyphStaysProportionalOnPhones() {
+        // Regression guard for CR-0002: the glyph must scale with the row (0.55x),
+        // not with a fixed dp cap.
+        val phoneGlyph = ToolbarMetrics.glyphPx(rowHeightPx = 30f, slotWidthPx = 50.6f)
+        assertEquals(16.5f, phoneGlyph, 0.01f)
+        val tabletGlyph = ToolbarMetrics.glyphPx(rowHeightPx = 60f, slotWidthPx = 80f)
+        assertEquals(33.0f, tabletGlyph, 0.01f)
     }
 
     @Test
@@ -29,23 +30,34 @@ class ToolbarMetricsTest {
     }
 
     @Test
-    fun inkFillsTenPercentMoreOfTheGlyphBox() {
-        assertEquals(1.10f, ToolbarMetrics.INK_GAIN, 0.0001f)
-        // At 360dp the ink of a 24dp box grows from 24 to 26.4dp-equivalent.
-        val box = ToolbarMetrics.glyphPx(rowHeightPx = 30f, slotWidthPx = 50f)
-        assertEquals(26.4f, box * ToolbarMetrics.INK_GAIN, 0.01f)
+    fun inkFillsFivePercentMoreOfTheGlyphBox() {
+        assertEquals(1.05f, ToolbarMetrics.INK_GAIN, 0.0001f)
+        val box = ToolbarMetrics.glyphPx(rowHeightPx = 40f, slotWidthPx = 50f)
+        assertEquals(23.1f, box * ToolbarMetrics.INK_GAIN, 0.01f)
     }
 
     @Test
-    fun heroPillFitsInsideTheRowAndSlot() {
-        val phones = listOf(30f to 50.6f, 33.9f to 57.9f, 36.9f to 63.1f)
+    fun heroChipFitsInsideTheRowAndSlot() {
+        val phones = listOf(30f to 50.6f, 33.9f to 57.9f, 40f to 63.1f)
         phones.forEach { (row, slot) ->
-            val pill = ToolbarMetrics.heroPx(rowHeightPx = row, slotWidthPx = slot)
-            // Pill height plus half the ring stroke stays within the row.
-            assertTrue("pill $pill + ring must fit row $row", pill * 1.023f <= row)
-            // Pill width (1.30 × height) stays inside one slot.
-            assertTrue("pill $pill wide must fit slot $slot", pill * 1.30f <= slot)
-            assertTrue("hero must exceed the standard glyph", pill > ToolbarMetrics.glyphPx(row, slot))
+            val chip = ToolbarMetrics.heroPx(rowHeightPx = row, slotWidthPx = slot)
+            // Chip height plus half the ring stroke stays within the row.
+            assertTrue("chip $chip + ring must fit row $row", chip * 1.023f <= row)
+            // Chip width (a circle) stays inside one slot.
+            assertTrue("chip $chip wide must fit slot $slot", chip <= slot)
+            assertTrue("hero must exceed the standard glyph", chip > ToolbarMetrics.glyphPx(row, slot))
+        }
+    }
+
+    @Test
+    fun micChipMatchesTheReferenceProportion() {
+        // The reference microphone chip reads at about 74% of the row height.
+        val phones = listOf(30f to 50.6f, 33.9f to 57.9f, 40f to 63.1f)
+        phones.forEach { (row, slot) ->
+            val chip = ToolbarMetrics.micPx(rowHeightPx = row, slotWidthPx = slot)
+            assertTrue("mic chip $chip must fit row $row", chip <= row)
+            assertTrue("mic chip $chip must fit slot $slot", chip <= slot)
+            assertEquals(row * 0.74f, chip, 0.01f)
         }
     }
 }

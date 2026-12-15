@@ -19,27 +19,40 @@ enum class ToolbarTool {
 }
 
 /**
- * Sizing rules for the tools row. Icons track the measured row height instead of
- * a fixed dp cap, so they fill the toolbar the same way on every screen size.
+ * Sizing rules for the tools row, proportioned to the owner's reference keyboard (CR-0002):
+ * glyph ink reads small and airy inside the row (about 38-40% of the row height, so the
+ * 24-unit glyph box is 55%), while the two chip elements (AI hero and microphone) read as
+ * prominent round chips (about 74% of the row height, matching the reference microphone
+ * chip). Icons track the measured row height instead of a fixed dp cap, so they fill the
+ * toolbar the same way on every screen size.
  */
 object ToolbarMetrics {
     /** Standard glyph box as a fraction of the R1 row height. */
-    const val GLYPH_HEIGHT_RATIO: Float = 0.80f
+    const val GLYPH_HEIGHT_RATIO: Float = 0.55f
 
     /** Standard glyph box as a fraction of the slot width; keeps neighbors apart. */
-    const val GLYPH_SLOT_RATIO: Float = 0.56f
+    const val GLYPH_SLOT_RATIO: Float = 0.44f
 
     /** AI hero pill height as a fraction of the R1 row height. */
-    const val HERO_HEIGHT_RATIO: Float = 0.88f
+    const val HERO_HEIGHT_RATIO: Float = 0.74f
 
     /** AI hero pill height as a fraction of the slot width on narrow screens. */
-    const val HERO_SLOT_RATIO: Float = 0.70f
+    const val HERO_SLOT_RATIO: Float = 0.66f
 
     /** Lens-star glyph box as a fraction of the AI hero pill height. */
-    const val HERO_GLYPH_RATIO: Float = 0.82f
+    const val HERO_GLYPH_RATIO: Float = 0.55f
 
-    /** Extra ink scale inside the glyph box, so marks fill 10% more of their box. */
-    const val INK_GAIN: Float = 1.10f
+    /** Microphone chip height as a fraction of the R1 row height (reference proportion). */
+    const val MIC_HEIGHT_RATIO: Float = 0.74f
+
+    /** Microphone chip height as a fraction of the slot width on narrow screens. */
+    const val MIC_SLOT_RATIO: Float = 0.66f
+
+    /** Microphone glyph box as a fraction of the mic chip height. */
+    const val MIC_GLYPH_RATIO: Float = 0.62f
+
+    /** Extra ink scale inside the glyph box, so marks fill 5% more of their box. */
+    const val INK_GAIN: Float = 1.05f
 
     /**
      * Glyph box in pixels for the six standard slots.
@@ -59,6 +72,16 @@ object ToolbarMetrics {
      */
     fun heroPx(rowHeightPx: Float, slotWidthPx: Float): Float =
         minOf(rowHeightPx * HERO_HEIGHT_RATIO, slotWidthPx * HERO_SLOT_RATIO)
+
+    /**
+     * Microphone chip height in pixels for the last slot, matching the reference's
+     * round white microphone chip.
+     *
+     * @param rowHeightPx Measured R1 row height in pixels.
+     * @param slotWidthPx Width of one of the seven slots in pixels.
+     */
+    fun micPx(rowHeightPx: Float, slotWidthPx: Float): Float =
+        minOf(rowHeightPx * MIC_HEIGHT_RATIO, slotWidthPx * MIC_SLOT_RATIO)
 }
 
 /** Default tools-row order. AI is the middle slot of an odd count. */

@@ -1,5 +1,7 @@
 package app.sanskript.keyboardview
 
+import app.sanskript.keyboardview.longpress.NumberContext
+
 class PopupManager {
     var isShowing: Boolean = false
         private set
@@ -7,12 +9,29 @@ class PopupManager {
         private set
     var currentOptions: List<String> = emptyList()
         private set
+    var selectedIndex: Int = -1
+        private set
+    var activeContext: NumberContext = NumberContext.ORDINARY
+        private set
 
-    fun showPopup(keyId: String, options: List<String>) {
+    fun showPopup(
+        keyId: String,
+        options: List<String>,
+        initialIndex: Int = 0,
+        context: NumberContext = NumberContext.ORDINARY
+    ) {
         if (options.isEmpty()) return
         activeKeyId = keyId
         currentOptions = options
+        activeContext = context
+        selectedIndex = initialIndex.coerceIn(0, options.lastIndex)
         isShowing = true
+    }
+
+    fun updateSelection(index: Int) {
+        if (isShowing) {
+            selectedIndex = if (index in currentOptions.indices) index else -1
+        }
     }
 
     fun selectOption(index: Int): String? {
@@ -22,9 +41,20 @@ class PopupManager {
         return selected
     }
 
+    fun selectCurrentOption(): String? {
+        if (!isShowing || selectedIndex !in currentOptions.indices) {
+            dismiss()
+            return null
+        }
+        val selected = currentOptions[selectedIndex]
+        dismiss()
+        return selected
+    }
+
     fun dismiss() {
         isShowing = false
         activeKeyId = null
         currentOptions = emptyList()
+        selectedIndex = -1
     }
 }

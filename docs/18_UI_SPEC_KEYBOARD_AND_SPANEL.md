@@ -5,12 +5,12 @@ Reference device = 411×914dp (e.g., Pixel-class). All values are **design token
 | Token | Value |
 |---|---|
 | Base grid | 4dp (all spacings multiples of 4, except 2dp hairlines) |
-| Key radius / function key radius | 8 / 8 (theme-overridable 0–32) |
+| Key radius / function key radius | 13 (theme-overridable 0–32); keys at least as wide as tall draw as full stadium pills (radius = height/2), narrower keys use the token radius — CR-0002 reference shape language |
 | Popup balloon radius / Smart Menu radius | 12 / 16 |
 | S-Panel radius / prompt-bar radius / chip radius | 18 / 14 / pill (999) |
 | Elevation | keys 0 · popups 6dp soft shadow · S-Panel 8dp (blur 24, y 4, 16% alpha) · menu sheet 12 |
 | Key legend | letters 22sp · digits 20sp · function legends (`ABC`, `,`, `.`) 15sp medium · `#` symbols, hub face, and Enter return marks draw as vectors at 24dp (Enter 1.2× = 28.8dp) · hint (long-press symbol) 10sp, top-right, 60% alpha |
-| Toolbar icons | glyph box = 80% of the measured R1 row height (24dp @360dp, 27dp @411dp) with +10% ink fill inside the box; AI star = 82% of an accent pill 88% of the row height · R2 22dp · popup icons 24dp |
+| Toolbar icons | glyph box = 55% of the measured R1 row height (22dp @360dp) with +5% ink fill, so glyph ink reads ≈38-40% of the row like the CR-0002 reference; AI star = 55% of an accent chip 74% of the row height; Mic = 62% of a round `keyBackground` chip 74% of the row height · R2 22dp · popup icons 24dp |
 | S-Panel text | title 15sp medium · body 16/24sp · secondary 13/18sp · chip 13sp medium · caption 12sp |
 | Hairlines | 1dp `keyBorder` @ 12–16% alpha between R1/R2/R3 |
 | Motion | 150–250ms ease-out, key press 0ms |
@@ -46,10 +46,10 @@ Always-visible **14dp handle strip** at the top of the keyboard: centered pill (
 | 1 (far-left) | fixed | custom segment mark | full top rule + two indented rules; opens Menu sheet |
 | 2 | fixed | custom clipped sheet | Clipboard, badge dot for a new clip |
 | 3 | flexible | custom 文–A pair | Translate; header chip shows `EN→FR` when active; mirrors in RTL |
-| 4 (center) | fixed hero | custom lens-star | glyph = 82% of an accent pill 88% of the row height (`accent` wash + ring) |
+| 4 (center) | fixed hero | custom lens-star | glyph = 55% of an accent chip 74% of the row height (`accent` wash + ring, CR-0002) |
 | 5 | flexible | custom keypad | Calculator (+, ×, −, =) |
 | 6 | flexible | custom magnifier | Search |
-| 7 (far-right) | fixed | custom condenser mic | recording → filled capsule + elapsed chip; denied → muted mic |
+| 7 (far-right) | fixed | custom condenser mic | filled mic on a round `keyBackground` chip (74% of row height, CR-0002); recording → filled capsule + elapsed chip; denied → muted mic |
 Slot width = (411 − 16) ÷ 7 = **56dp** (5 slots 79dp; 9 slots 44dp). Glyphs share a 2dp round stroke on a 24 grid. Touch feedback = 40dp circular ripple (tonal). Active tool = filled icon + 4dp dot + accent tint. Swipe pages in the middle zone with a dot indicator. Long-press → label bubble; AI long-press → quick-switch chips. R1 background `toolbarBackground`; icon color `toolbarIcon`; the center mark uses `accent`. The default Balanced preset collapses R2, so the keyboard shows this single tools row.
 
 ## 5. R2 Editorial row (icons)
@@ -69,7 +69,7 @@ Three equal cells `[ literal | BEST | alt ]` (text 16sp; BEST semibold; typed li
 | Armed (Command mode) | Shift accent fill; every letter shows function icon (20dp) + small letter corner; unavailable keys dim to 40% |
 | Disabled | 38% alpha |
 | Focus (TalkBack/Switch) | 2dp accent focus ring |
-| Primary-action Enter | function style (`functionKeyBackground`, `keyText`); 1.9 key units wide; drawn return arrow 1.2× the standard key-icon box (28.8dp in the 44dp row); icon follows the IME action (Send/Go/Search/Done) when the editor supplies one |
+| Primary-action Enter | `danger` coral fill with white return mark (CR-0002 owner reference; supersedes D-44's function-style note); 1.9 key units wide; drawn return arrow 1.2× the standard key-icon box (28.8dp in the 44dp row); icon follows the IME action (Send/Go/Search/Done) when the editor supplies one |
 **Balloon preview** (letters): 56×64dp above key (clamped to screen), radius 12, 28sp legend; hidden for password fields/optionally off. Space shows language name 12sp (fades 1.5s) and first-use hint "Slide to move cursor". Backspace/Shift show no balloon.
 
 ## 8. Popups & menus (all in the overlay region above the keyboard, never clipped)

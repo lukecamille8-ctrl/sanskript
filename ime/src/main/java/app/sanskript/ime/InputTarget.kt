@@ -25,20 +25,36 @@ interface InputTarget {
 
     /** Moves the cursor down one line. */
     fun moveDown(): Boolean
+
+    /** Returns currently selected text in active editor, or null if no text is selected. */
+    fun getSelectedText(): String? = null
+
+    /** Replaces currently selected text with [transformedText]. */
+    fun replaceSelectedText(transformedText: String): Boolean = false
+
+    /** Returns text immediately before the cursor, or null. */
+    fun getTextBeforeCursor(n: Int): String? = null
+
+    /** Determines if the current cursor position warrants sentence auto-capitalization. */
+    fun shouldAutoCapitalize(): Boolean {
+        val text = getTextBeforeCursor(3) ?: return true
+        if (text.isEmpty()) return true
+        val trimmed = text.trimEnd()
+        if (trimmed.isEmpty()) return true
+        val lastChar = trimmed.last()
+        return (lastChar == '.') || (lastChar == '!') || (lastChar == '?') || (lastChar == '\n')
+    }
 }
 
 /**
  * Adapts the active Android input connection to [InputTarget].
- *
- * The enter action is supplied by the IME service so it can honor the editor's
- * configured action before falling back to inserting a newline.
  *
  * @param inputConnection Provides the current editor connection.
  * @param enterAction Performs the active editor action, returning false when a newline should be inserted.
  */
 class InputConnectionTarget(
     private val inputConnection: () -> android.view.inputmethod.InputConnection?,
-    private val enterAction: () -> Boolean
+    private val enterAction: () -> Boolean,
 ) : InputTarget {
     override fun sendText(text: String): Boolean =
         inputConnection()?.commitText(text, 1) ?: false
@@ -47,7 +63,7 @@ class InputConnectionTarget(
         inputConnection()?.deleteSurroundingText(1, 0) ?: false
 
     override fun commitEnter(): Boolean =
-        if (enterAction()) true else sendText("\n")
+        enterAction() || sendText("\n")
 
     override fun commitSpace(): Boolean = sendText(" ")
 
@@ -62,4 +78,17 @@ class InputConnectionTarget(
 
     override fun moveDown(): Boolean =
         inputConnection()?.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_DPAD_DOWN)) ?: false
+
+    override fun getSelectedText(): String? =
+        inputConnection()?.getSelectedText(0)?.toString()
+
+    override fun replaceSelectedText(transformedText: String): Boolean {
+        val conn = inputConnection() ?: return false
+        val selected = conn.getSelectedText(0)
+        if (selected.isNullOrEmpty()) return false
+        return conn.commitText(transformedText, 1)
+    }
+
+    override fun getTextBeforeCursor(n: Int): String? =
+        inputConnection()?.getTextBeforeCursor(n, 0)?.toString()
 }

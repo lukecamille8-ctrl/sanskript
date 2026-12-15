@@ -8,18 +8,21 @@ Voice: direct, concise, helpful. Avoid "unlock the power of AI".
 ## 2. Default palette ("Sanskript Graphite") — validated, not final until contrast tests pass
 | Token | Dark | Light |
 |---|---|---|
-| keyboardBackground | #1C1C1E → brand Graphite `#1B211D` option | `#D9CEC4` (Paper) |
-| keyBackground | `#2C2C2E` | `#F4F0EC` |
-| functionKeyBackground | `#38383C` | `#D1C6BC` |
-| spanelSurface | `#242426` | `#F3F4EE` (Chalk) |
+| keyboardBackground | #1C1C1E → brand Graphite `#1B211D` option | `#DACDC5` (Paper, CR-0002) |
+| keyBackground | `#2C2C2E` | `#F0EBE7` |
+| keyPressedBackground | `#3A3A3D` | `#E3DBD4` |
+| functionKeyBackground | `#38383C` | `#E7DFDA` |
+| spanelSurface | `#242426` | `#F5F1ED` |
 | messageSurface | `#303034` | `#FFFFFF` |
-| keyText / spanelText | `#F2F2F7` | `#111411` (Ink) |
-| keySecondaryText | `#AEAEB2` | `#4A4F4B` |
-| accent (Electric Pear) | `#D6F36A` with `onAccent #111411` | darker pear `#5C7A00`, onAccent white (check ≥4.5:1; pear never as small text on Paper) |
+| keyText / spanelText | `#F2F2F7` | `#1E1E1E` (Ink) |
+| keySecondaryText | `#AEAEB2` | `#343433` |
+| toolbarIcon | `#F2F2F7` | `#696461` |
+| accent (Electric Pear) | `#D6F36A` with `onAccent #111411` | coral `#FF7276` with `onAccent #1E1E1E` (CR-0002: single coral accent, sampled from the owner's reference) |
+| danger | `#FF6B6B` | `#FF7276` (same coral as accent on Paper) |
 | appBackground (preview) | `#111113` | |
-Balance ≈ 75% neutral / 20% secondary / 5% accent. Accent only for: AI/active state, Shift armed, Send, caret, focus outline. Monochrome variant "Sanskript Mono" provided (no accent). Contrast known: #F2F2F7 on #242426 = 13.9:1; #AEAEB2 on #242426 = 7.0:1 (D2 calc, re-verify in tests).
+Balance ≈ 75% neutral / 20% secondary / 5% accent. Accent only for: AI/active state, Shift armed, Send, caret, focus outline. Monochrome variant "Sanskript Mono" provided (no accent). Contrast known: #F2F2F7 on #242426 = 13.9:1; #AEAEB2 on #242426 = 7.0:1 (D2 calc, re-verify in tests). Paper: #1E1E1E on #F0EBE7 = 14.9:1; #343433 on #F0EBE7 = 10.4:1; #1E1E1E on #FF7276 = 6.3:1.
 
-**Keyboard default:** Paper is the initial keyboard palette, following the owner's supplied visual reference even when Android is in night mode. Graphite remains available as a theme token set; automatic system-following selection and a user theme picker are not implemented yet. Use warm `keyboardBackground`, light `keyBackground`, `functionKeyBackground` for modifier keys, and Ink text. Keep the 8dp key radius and token-defined spacing. A hidden or inactive S-Panel must not reserve a blank colored slab above the keys.
+**Keyboard default:** Paper is the initial keyboard palette, following the owner's supplied visual reference even when Android is in night mode. Graphite remains available as a theme token set; automatic system-following selection and a user theme picker are not implemented yet. Use warm `keyboardBackground`, light `keyBackground`, `functionKeyBackground` for modifier keys, and Ink text. Keys at least as wide as tall read as full stadium pills; narrower keys use the 13dp token radius (CR-0002). Toolbar glyphs read small and airy (ink ≈ 38-40% of the row) with the AI and Mic as prominent round chips; Enter is the coral primary action. A hidden or inactive S-Panel must not reserve a blank colored slab above the keys.
 
 ## 3. Theme engine (D1 prompt, adapted to Android; owner: "200+ variants")
 **One `ThemeEngine`, JSON themes (`schemas/theme.schema.json`).** All UI (keys, popups, toolbar, R2, R3, S-Panel, Hub, Markdown, Drawing, Settings preview) reads `ThemeTokens` only — enforced by a lint rule (no color literals outside `:theme`). Themes are validated on load (schema + contrast), hot-swapped instantly, no restart. The initial keyboard palette is **Paper** per CR-0001; Graphite remains available. A user-facing theme picker and automatic system-following selection are not implemented yet.

@@ -16,19 +16,24 @@ import android.view.WindowManager
 import app.sanskript.ime.InputTarget
 import app.sanskript.keyboardlayouts.KeyboardLayout
 import app.sanskript.keyboardlayouts.LayoutKey
-import app.sanskript.keyboardview.longpress.LongPressPopup
 import app.sanskript.keyboardview.longpress.NumberAlternatives
 import app.sanskript.keyboardview.longpress.NumberContext
 import app.sanskript.theme.ColorUtils
 import app.sanskript.theme.ThemeTokens
+import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.hypot
+import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
  * Bottom-row key widths in key units: symbols `#`, Symbol Hub, `,`, space, `.`, Enter.
  * Enter is 1.9 units so the primary action is easier to hit, with a larger drawn return mark; space keeps 3.5.
  */
-internal val bottomRowWeights: List<Float> = listOf(1.4f, 1.2f, 1f, 3.5f, 1f, 1.9f)
+internal val bottomRowWeights: List<Float> = listOf(1.4f, 1.2f, 1.0f, 4.0f, 1.0f, 1.2f, 1.9f)
+
+/** Drawn legends for the weighted bottom row; one per weight, Enter included. */
+internal val bottomLabels = listOf("", "", ",", "", ".", "", "")
 
 /** Vertical keyboard presets specified by the keyboard UI contract. */
 enum class KeyboardPreset {
@@ -115,10 +120,10 @@ object KeyboardStackGeometry {
 
         val isLandscape = heightDp > 0.0 && widthDp > heightDp
         val baseHiddenRows = when (preset) {
-            KeyboardPreset.COMFORT -> emptySet()
-            KeyboardPreset.BALANCED -> setOf(1)
-            KeyboardPreset.MINIMAL -> setOf(0, 1)
-            KeyboardPreset.FOCUS -> setOf(0, 1, 2)
+            KeyboardPreset.COMFORT -> setOf(8)
+            KeyboardPreset.BALANCED -> setOf(1, 8)
+            KeyboardPreset.MINIMAL -> setOf(0, 1, 8)
+            KeyboardPreset.FOCUS -> setOf(0, 1, 2, 8)
         }
         val hiddenRows = if (isLandscape) {
             baseHiddenRows + setOf(0, 1, 8)
@@ -357,31 +362,45 @@ object KeyboardStackGeometry {
         weights: List<Float>,
         measurement: KeyboardStackMeasurement
     ): Int {
-        if (weights.isEmpty() || !xDp.isFinite()) return -1
+        if (weights.size != 7 || !xDp.isFinite()) return -1
         val minX = measurement.contentStartDp - measurement.sidePaddingDp
         val maxX = measurement.contentStartDp + measurement.contentWidthDp + measurement.sidePaddingDp
         if (xDp < minX || xDp >= maxX) return -1
 
         val gap = measurement.keySpacingDp
-        var totalWeight = 0.0
-        var wIndex = 0
-        while (wIndex < weights.size) {
-            totalWeight += weights[wIndex]
-            wIndex++
-        }
-        if (totalWeight <= 0.0) return -1
+        val contentWidth = measurement.contentWidthDp
+        val unitWidth = (contentWidth - 6.0 * gap) / 11.7
+        val spacebarWidth = weights[3] * unitWidth
+        val spacebarLeft = measurement.contentStartDp + (contentWidth - spacebarWidth) / 2.0
 
-        val unitWidth = (measurement.contentWidthDp - (weights.size - 1) * gap) / totalWeight
-        var left = measurement.contentStartDp
-        var index = 0
-        while (index < weights.size) {
-            val keyWidth = weights[index] * unitWidth
-            val right = left + keyWidth
-            val hitLeft = if (index == 0) minX else (left - gap / 2.0)
-            val hitRight = if (index == weights.size - 1) maxX else (right + gap / 2.0)
-            if (xDp >= hitLeft && xDp < hitRight) return index
-            left = right + gap
-            index++
+        val lefts = DoubleArray(7)
+        val widths = DoubleArray(7)
+
+        widths[3] = spacebarWidth
+        lefts[3] = spacebarLeft
+
+        widths[2] = weights[2] * unitWidth
+        lefts[2] = spacebarLeft - gap - widths[2]
+
+        widths[1] = weights[1] * unitWidth
+        lefts[1] = lefts[2] - gap - widths[1]
+
+        widths[0] = weights[0] * unitWidth
+        lefts[0] = lefts[1] - gap - widths[0]
+
+        widths[4] = weights[4] * unitWidth
+        lefts[4] = spacebarLeft + spacebarWidth + gap
+
+        widths[5] = weights[5] * unitWidth
+        lefts[5] = lefts[4] + widths[4] + gap
+
+        widths[6] = weights[6] * unitWidth
+        lefts[6] = lefts[5] + widths[5] + gap
+
+        for (i in 0 until 7) {
+            val hitLeft = if (i == 0) minX else (lefts[i] - gap / 2.0)
+            val hitRight = if (i == 6) maxX else (lefts[i] + widths[i] + gap / 2.0)
+            if (xDp >= hitLeft && xDp < hitRight) return i
         }
         return -1
     }
@@ -446,7 +465,6 @@ class KeyboardView(
     private val keyGlyphPainter = KeyGlyphPainter()
     private val editorialGlyphs = listOf("↶", "↷", "⛶", "✂", "⧉", "▣", "Aa", "⌕", "B", "I", "›")
     private val numberLabels = (1..10).map { if (it == 10) "0" else it.toString() }
-    private val bottomLabels = listOf("", "", ",", "", ".", "")
     private val bottomWeightTotal = bottomRowWeights.sum()
     private val density = resources.displayMetrics.density
     private val geometry = tokens.keyboardGeometry
@@ -457,9 +475,22 @@ class KeyboardView(
     private val keyboardColor = ColorUtils.toArgbInt(tokens.colors.keyboardBackground)
     private val toolbarColor = ColorUtils.toArgbInt(tokens.colors.toolbarBackground)
     private val suggestionColor = ColorUtils.toArgbInt(tokens.colors.suggestionBackground)
+    private val suggestionTextColor = ColorUtils.toArgbInt(tokens.colors.suggestionText)
+    var currentSuggestions: List<String> = listOf("the", "and", "to", "a", "of", "in", "is", "it", "you", "that", "he", "was", "for", "on", "are")
+    private var suggestionScrollX: Float = 0f
+    private var suggestionTouchDownX: Float = 0f
+    private var suggestionScrollXAtDown: Float = 0f
+    private var isDraggingSuggestions: Boolean = false
+
+    fun setSuggestions(suggestions: List<String>) {
+        currentSuggestions = suggestions
+        suggestionScrollX = 0f
+        invalidate()
+    }
     private val keyTextColor = ColorUtils.toArgbInt(tokens.colors.keyText)
     private val iconColor = ColorUtils.toArgbInt(tokens.colors.toolbarIcon)
     private val accentColor = ColorUtils.toArgbInt(tokens.colors.accent)
+    private val onAccentColor = ColorUtils.toArgbInt(tokens.colors.onAccent)
     private val secondaryTextColor = ColorUtils.toArgbInt(tokens.colors.keySecondaryText)
     private val keyRadiusPx = (tokens.shape.keyRadius * density).toFloat()
     private var safeInsetLeftPx = 0
@@ -481,7 +512,7 @@ class KeyboardView(
                     2 -> inputTarget.moveUp()
                     3 -> inputTarget.moveDown()
                 }
-                touchHandler.postDelayed(this, 60)
+                touchHandler.postDelayed(this, 140)
             }
         }
     }
@@ -505,7 +536,6 @@ class KeyboardView(
     }
 
     val popupManager = PopupManager()
-    private var longPressPopup: LongPressPopup? = null
     var numberContext: NumberContext = NumberContext.ORDINARY
         private set
     var longPressTimeoutMs: Long = ViewConfiguration.getLongPressTimeout().toLong()
@@ -520,26 +550,31 @@ class KeyboardView(
     private var pressedKeyWidth: Float = 0f
     private var pressedKeyHeight: Float = 0f
 
+    private var pressedHitIndex: Int = -1
+
     private val keyLongPressRunnable = Runnable {
         val keyId = pressedKeyId ?: return@Runnable
-        val alternatives = NumberAlternatives.getAlternatives(keyId, numberContext)
+        if (touchDownRow < 0) return@Runnable
+
+        val layoutAlternatives = mutableListOf<String>()
+        if (touchDownRow in 4..6 && pressedHitIndex >= 0) {
+            val rowIndex = touchDownRow - 4
+            val keys = layout.rows.getOrNull(rowIndex)
+            if (keys != null && pressedHitIndex in keys.indices) {
+                val layoutKey = keys[pressedHitIndex]
+                layoutAlternatives.addAll(layoutKey.accents)
+                layoutAlternatives.addAll(layoutKey.longPress)
+            }
+        }
+
+        val registryAlternatives = NumberAlternatives.getAlternatives(keyId.lowercase(), numberContext)
+        val alternatives = (layoutAlternatives + registryAlternatives).distinct()
+
         if (alternatives.isNotEmpty()) {
             longPressTriggered = true
             performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             popupManager.showPopup(keyId, alternatives, initialIndex = 0, context = numberContext)
-            longPressPopup = LongPressPopup(context, tokens) { selected ->
-                inputTarget.sendText(selected)
-            }.apply {
-                show(
-                    parentView = this@KeyboardView,
-                    anchorKeyX = pressedKeyX,
-                    anchorKeyY = pressedKeyY,
-                    keyWidth = pressedKeyWidth,
-                    keyHeight = pressedKeyHeight,
-                    alternatives = alternatives,
-                    initialIndex = 0
-                )
-            }
+            invalidate()
         }
     }
 
@@ -551,13 +586,12 @@ class KeyboardView(
         longPressTimeoutMs = timeoutMs
     }
 
-    fun isPopupShowing(): Boolean = popupManager.isShowing || (longPressPopup?.isShowing == true)
+    fun isPopupShowing(): Boolean = popupManager.isShowing
 
     fun dismissPopup() {
-        longPressPopup?.dismiss()
-        longPressPopup = null
         popupManager.dismiss()
         longPressTriggered = false
+        invalidate()
     }
 
     /** Top inset of the key rows, below the toolbar and suggestion rows, in pixels. */
@@ -640,6 +674,141 @@ class KeyboardView(
             drawRow(canvas, rowIndex, top, height)
             visibleIndex++
         }
+        drawLongPressPopup(canvas)
+    }
+
+    private fun drawLongPressPopup(canvas: Canvas) {
+        if (!popupManager.isShowing) return
+        val options = popupManager.currentOptions
+        if (options.isEmpty()) return
+
+        val itemWidthPx = 48f * density
+        val itemHeightPx = 48f * density
+        val paddingPx = 8f * density
+        val cornerRadiusPx = 16f * density
+
+        val cols = if (options.size <= 6) options.size else ceil(options.size / 2f).toInt()
+        val rows = if (options.size <= 6) 1 else 2
+
+        val popupWidth = cols * itemWidthPx + 2 * paddingPx
+        val popupHeight = rows * itemHeightPx + 2 * paddingPx
+
+        val keyCenterX = pressedKeyX + pressedKeyWidth / 2f
+        val keyboardCenterX = width / 2f
+        var popupLeft = if (keyCenterX <= keyboardCenterX) {
+            pressedKeyX
+        } else {
+            pressedKeyX + pressedKeyWidth - popupWidth
+        }
+        val margin = 8f * density
+        val maxRight = width.toFloat() - margin
+        popupLeft = popupLeft.coerceIn(margin, max(margin, maxRight - popupWidth))
+
+        var popupTop = pressedKeyY - popupHeight - 10f * density
+        if (popupTop < margin) {
+            popupTop = pressedKeyY + pressedKeyHeight + 10f * density
+        }
+
+        val bgRect = android.graphics.RectF(popupLeft, popupTop, popupLeft + popupWidth, popupTop + popupHeight)
+        keyPaint.color = ColorUtils.toArgbInt(tokens.colors.popupBackground)
+        canvas.drawRoundRect(bgRect, cornerRadiusPx, cornerRadiusPx, keyPaint)
+
+        keyPaint.style = Paint.Style.STROKE
+        keyPaint.color = android.graphics.Color.argb(0x1F, 0x1E, 0x1E, 0x1E)
+        keyPaint.strokeWidth = 1f * density
+        canvas.drawRoundRect(bgRect, cornerRadiusPx, cornerRadiusPx, keyPaint)
+        keyPaint.style = Paint.Style.FILL
+
+        options.forEachIndexed { index, item ->
+            val col = if (rows == 1) index else index % cols
+            val row = if (rows == 1) 0 else index / cols
+
+            val itemLeft = popupLeft + paddingPx + col * itemWidthPx
+            val itemTop = popupTop + paddingPx + row * itemHeightPx
+
+            val isSelected = index == popupManager.selectedIndex
+            if (isSelected) {
+                val pillInset = 4f * density
+                val pillRect = android.graphics.RectF(
+                    itemLeft + pillInset,
+                    itemTop + pillInset,
+                    itemLeft + itemWidthPx - pillInset,
+                    itemTop + itemHeightPx - pillInset
+                )
+                keyPaint.color = ColorUtils.toArgbInt(tokens.colors.accent)
+                canvas.drawRoundRect(pillRect, 10f * density, 10f * density, keyPaint)
+            }
+
+            textPaint.color = if (isSelected) onAccentColor else keyTextColor
+            val textSizeSp = if (isSelected) 24f else 20f
+            textPaint.textSize = TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_SP,
+                textSizeSp,
+                resources.displayMetrics
+            )
+
+            val centerX = itemLeft + itemWidthPx / 2f
+            val centerY = itemTop + itemHeightPx / 2f - (textPaint.ascent() + textPaint.descent()) / 2f
+            canvas.drawText(item, centerX, centerY, textPaint)
+        }
+    }
+
+    private fun updatePopupSelection(x: Float, y: Float) {
+        if (!popupManager.isShowing) return
+        val options = popupManager.currentOptions
+        if (options.isEmpty()) return
+
+        val itemWidthPx = 48f * density
+        val itemHeightPx = 48f * density
+        val paddingPx = 8f * density
+
+        val cols = if (options.size <= 6) options.size else ceil(options.size / 2f).toInt()
+        val rows = if (options.size <= 6) 1 else 2
+
+        val popupWidth = cols * itemWidthPx + 2 * paddingPx
+        val popupHeight = rows * itemHeightPx + 2 * paddingPx
+
+        val keyCenterX = pressedKeyX + pressedKeyWidth / 2f
+        val keyboardCenterX = width / 2f
+        var popupLeft = if (keyCenterX <= keyboardCenterX) {
+            pressedKeyX
+        } else {
+            pressedKeyX + pressedKeyWidth - popupWidth
+        }
+        val margin = 8f * density
+        val maxRight = width.toFloat() - margin
+        popupLeft = popupLeft.coerceIn(margin, max(margin, maxRight - popupWidth))
+
+        var popupTop = pressedKeyY - popupHeight - 10f * density
+        if (popupTop < margin) {
+            popupTop = pressedKeyY + pressedKeyHeight + 10f * density
+        }
+
+        val innerX = x - popupLeft - paddingPx
+        val innerY = y - popupTop - paddingPx
+
+        val deadZone = 80f * density
+        val isWithin = x >= popupLeft - deadZone && x <= popupLeft + popupWidth + deadZone &&
+            y >= popupTop - deadZone && y <= popupTop + popupHeight + deadZone
+
+        if (!isWithin) {
+            if (popupManager.selectedIndex != -1) {
+                popupManager.updateSelection(-1)
+                invalidate()
+            }
+            return
+        }
+
+        val col = (innerX / itemWidthPx).toInt().coerceIn(0, cols - 1)
+        val row = (innerY / itemHeightPx).toInt().coerceIn(0, rows - 1)
+        val idx = if (rows == 1) col else row * cols + col
+        val newIndex = if (idx in options.indices) idx else options.lastIndex
+
+        if (newIndex != popupManager.selectedIndex) {
+            popupManager.updateSelection(newIndex)
+            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            invalidate()
+        }
     }
 
     override fun onDetachedFromWindow() {
@@ -651,6 +820,7 @@ class KeyboardView(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        android.util.Log.d("SanskriptTouch", "onTouchEvent action=${event.actionMasked} x=${event.x} y=${event.y}")
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 touchDownX = event.x
@@ -668,6 +838,8 @@ class KeyboardView(
                     )
                 } else -1
 
+                android.util.Log.d("SanskriptLongPress", "ACTION_DOWN: x=${event.x}, y=${event.y}, row=$touchDownRow, numIndex=$pressedNumberIndex")
+
                 imePickerLongPressTriggered = false
 
                 if (touchDownRow == 8) {
@@ -677,7 +849,17 @@ class KeyboardView(
                     return true
                 }
 
+                if (touchDownRow == 2) {
+                    suggestionTouchDownX = event.x
+                    suggestionScrollXAtDown = suggestionScrollX
+                    isDraggingSuggestions = false
+                    return true
+                }
+
+                pressedHitIndex = -1
+
                 if (touchDownRow == 3 && pressedNumberIndex in numberLabels.indices) {
+                    pressedHitIndex = pressedNumberIndex
                     pressedKeyId = numberLabels[pressedNumberIndex]
                     val unitWidth = (measurement.letterKeyWidthDp * density).toFloat()
                     val gap = (measurement.keySpacingDp * density).toFloat()
@@ -698,6 +880,7 @@ class KeyboardView(
                         letterColumns = geometry.letterColumns
                     )
                     if (hitIndex in keys.indices) {
+                        pressedHitIndex = hitIndex
                         val key = keys[hitIndex]
                         pressedKeyId = if (shiftState.mode != ShiftMode.OFF || shifted) key.label.uppercase() else key.label
                         val unitWidth = (measurement.letterKeyWidthDp * density).toFloat()
@@ -742,7 +925,23 @@ class KeyboardView(
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
-                val slop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+                if (touchDownRow == 2) {
+                    val deltaX = event.x - suggestionTouchDownX
+                    if (abs(deltaX) > 4f * density) {
+                        isDraggingSuggestions = true
+                    }
+                    if (isDraggingSuggestions) {
+                        val contentWidth = (measurement.contentWidthDp * density).toFloat()
+                        val chipWidthPx = 92f * density
+                        val chipGapPx = 8f * density
+                        val totalWidth = currentSuggestions.size * (chipWidthPx + chipGapPx) - chipGapPx
+                        val maxScrollX = maxOf(0f, totalWidth - contentWidth)
+                        suggestionScrollX = (suggestionScrollXAtDown - deltaX).coerceIn(0f, maxScrollX)
+                        invalidate()
+                    }
+                    return true
+                }
+
                 val dist = hypot(event.x - touchDownX, event.y - touchDownY)
 
                 if (touchDownRow == 8) {
@@ -757,11 +956,11 @@ class KeyboardView(
                     }
                 }
 
-                if (longPressPopup?.isShowing == true) {
-                    longPressPopup?.updateTouchPosition(event.rawX, event.rawY)
-                    popupManager.updateSelection(longPressPopup?.selectedIndex ?: -1)
+                if (popupManager.isShowing) {
+                    updatePopupSelection(event.x, event.y)
                 } else {
-                    if (dist > slop) {
+                    val cancelThresholdPx = 48f * density
+                    if (dist > cancelThresholdPx) {
                         touchHandler.removeCallbacks(keyLongPressRunnable)
                         touchHandler.removeCallbacks(imePickerLongPress)
                         touchHandler.removeCallbacks(deleteRepeat)
@@ -777,17 +976,22 @@ class KeyboardView(
                 touchHandler.removeCallbacks(arrowRepeatRunnable)
                 pressedArrowDirection = -1
 
-                if (longPressPopup?.isShowing == true) {
-                    val selected = longPressPopup?.selectCurrentAndDismiss()
-                    popupManager.dismiss()
-                    longPressTriggered = false
-                    if (selected != null) {
-                        inputTarget.sendText(selected)
-                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                if (touchDownRow == 2) {
+                    if (!isDraggingSuggestions) {
+                        val startX = (measurement.contentStartDp * density).toFloat()
+                        val chipWidthPx = 92f * density
+                        val chipGapPx = 8f * density
+                        val clickedX = event.x - startX + suggestionScrollX
+                        val index = (clickedX / (chipWidthPx + chipGapPx)).toInt()
+                        val suggestion = currentSuggestions.getOrNull(index)
+                        if (!suggestion.isNullOrEmpty()) {
+                            inputTarget.sendText("$suggestion ")
+                            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        }
                     }
+                    isDraggingSuggestions = false
                     touchDownRow = -1
-                    pressedBottomKeyIndex = -1
-                    pressedKeyId = null
+                    invalidate()
                     return true
                 }
 
@@ -802,15 +1006,15 @@ class KeyboardView(
                     touchDownRow = -1
                     pressedBottomKeyIndex = -1
                     pressedKeyId = null
+                    invalidate()
                     return true
                 }
 
                 if (!imePickerLongPressTriggered &&
                     !longPressTriggered &&
-                    touchDownRow >= 0 &&
-                    touchDownRow == rowAtY(event.y)
+                    touchDownRow >= 0
                 ) {
-                    dispatchInputAt(event.x, event.y)
+                    dispatchInputAt(touchDownX, event.y, overrideRow = touchDownRow)
                     performClick()
                 }
                 touchDownRow = -1
@@ -871,8 +1075,8 @@ class KeyboardView(
             resources.displayMetrics.heightPixels.coerceAtLeast(1)
     }
 
-    private fun dispatchInputAt(x: Float, y: Float) {
-        val row = rowAtY(y)
+    private fun dispatchInputAt(x: Float, y: Float, overrideRow: Int = -1) {
+        val row = if (overrideRow >= 0) overrideRow else rowAtY(y)
         when (row) {
             3 -> dispatchNumber(x)
             4, 5, 6 -> dispatchLetter(row, x)
@@ -898,7 +1102,7 @@ class KeyboardView(
     private fun dispatchLetter(row: Int, x: Float) {
         val rowIndex = row - 4
         val keys = layout.rows[rowIndex]
-        val hitIndex = KeyboardStackGeometry.letterKeyIndexAtDp(
+        val hitIndex = if (pressedHitIndex in keys.indices) pressedHitIndex else KeyboardStackGeometry.letterKeyIndexAtDp(
             xDp = (x / density).toDouble(),
             row = row,
             keys = keys,
@@ -912,7 +1116,7 @@ class KeyboardView(
             inputTarget.sendText(charToSend)
             shiftState.handleLetterComposed()
             invalidate()
-        } else if (row == 6 && hitIndex == -1) {
+        } else if (row == 6 && (hitIndex == -1 || pressedHitIndex == -1)) {
             val selected = inputTarget.getSelectedText()
             if (!selected.isNullOrEmpty() && shiftState.transformSelectedTextEnabled) {
                 val transformed = TextTransformUtils.nextTransformedText(selected)
@@ -922,7 +1126,13 @@ class KeyboardView(
             }
             invalidate()
         } else if (row == 6 && hitIndex == keys.size) {
-            inputTarget.deleteBackward()
+            val selected = inputTarget.getSelectedText()
+            if (!selected.isNullOrEmpty()) {
+                inputTarget.replaceSelectedText("")
+            } else {
+                inputTarget.deleteBackward()
+            }
+            invalidate()
         }
     }
 
@@ -941,7 +1151,7 @@ class KeyboardView(
                     shiftState.triggerAutoCapitalize()
                 }
             }
-            5 -> {
+            6 -> {
                 inputTarget.commitEnter()
                 if (shiftState.autoCapitalizeEnabled && inputTarget.shouldAutoCapitalize()) {
                     shiftState.triggerAutoCapitalize()
@@ -1003,7 +1213,7 @@ class KeyboardView(
             )
             2 -> drawSuggestionRow(canvas, top, height)
             3 -> drawKeyRow(canvas, top, height, numberLabels)
-            4 -> drawLayoutRow(canvas, top, height, layout.rows[0])
+            4 -> drawLayoutRow(canvas, top, height, layout.rows[0], isTopRow = true)
             5 -> drawLayoutRow(canvas, top, height, layout.rows[1])
             6 -> drawShiftLetterRow(canvas, top, height, layout.rows[2])
             7 -> drawBottomRow(canvas, top, height)
@@ -1018,9 +1228,14 @@ class KeyboardView(
         val slotWidth = contentWidth / DefaultToolbar.SLOT_COUNT
         val glyphPx = ToolbarMetrics.glyphPx(height, slotWidth)
         val heroPillPx = ToolbarMetrics.heroPx(height, slotWidth)
+        val micPx = ToolbarMetrics.micPx(height, slotWidth)
         val direction = layoutDirection
         DefaultToolbar.slots.forEachIndexed { index, tool ->
-            val size = if (tool == ToolbarTool.AI) heroPillPx else glyphPx
+            val size = when (tool) {
+                ToolbarTool.AI -> heroPillPx * ToolbarMetrics.HERO_GLYPH_RATIO
+                ToolbarTool.MIC -> micPx * ToolbarMetrics.MIC_GLYPH_RATIO
+                else -> glyphPx
+            }
             toolbarPainter.draw(
                 canvas = canvas,
                 tool = tool,
@@ -1029,7 +1244,9 @@ class KeyboardView(
                 sizePx = size,
                 iconColor = iconColor,
                 accentColor = accentColor,
-                layoutDirection = direction
+                layoutDirection = direction,
+                chipColor = keyColor,
+                surfaceColor = toolbarColor
             )
         }
     }
@@ -1061,17 +1278,31 @@ class KeyboardView(
         val gap = (measurement.keySpacingDp * density).toFloat()
         val slotWidth = (contentWidth - 2f * gap) / 3f
         for (index in 0 until 3) {
-            val centerX = startX + index * (slotWidth + gap) + slotWidth / 2f
+            val slotLeft = startX + index * (slotWidth + gap)
+            val centerX = slotLeft + slotWidth / 2f
             keyPaint.color = keyColor
+            val pillTop = top + height * 0.15f
+            val pillBottom = top + height * 0.85f
+            val pillRadius = (pillBottom - pillTop) / 2f
             canvas.drawRoundRect(
-                centerX - slotWidth * 0.4f,
-                top + height * 0.2f,
-                centerX + slotWidth * 0.4f,
-                top + height * 0.8f,
-                keyRadiusPx,
-                keyRadiusPx,
+                slotLeft,
+                pillTop,
+                slotLeft + slotWidth,
+                pillBottom,
+                pillRadius,
+                pillRadius,
                 keyPaint
             )
+            val suggestion = currentSuggestions.getOrNull(index) ?: ""
+            if (suggestion.isNotEmpty()) {
+                textPaint.color = suggestionTextColor
+                textPaint.textSize = TypedValue.applyDimension(
+                    TypedValue.COMPLEX_UNIT_SP,
+                    if (index == 1) 16f else 15f,
+                    resources.displayMetrics
+                )
+                drawCenteredText(canvas, suggestion, centerX, top, height)
+            }
         }
     }
 
@@ -1095,7 +1326,8 @@ class KeyboardView(
         canvas: Canvas,
         top: Float,
         height: Float,
-        keys: List<LayoutKey>
+        keys: List<LayoutKey>,
+        isTopRow: Boolean = false
     ) {
         val startX = (measurement.contentStartDp * density).toFloat()
         val gap = (measurement.keySpacingDp * density).toFloat()
@@ -1104,7 +1336,23 @@ class KeyboardView(
         keys.forEachIndexed { index, key ->
             val left = startX + key.x.toFloat() * unitWidth + index * gap
             val labelToDraw = if (isUppercase) key.label.uppercase() else key.label.lowercase()
-            drawKey(canvas, left, top, key.width.toFloat() * unitWidth, height, labelToDraw)
+            val keyWidth = key.width.toFloat() * unitWidth
+            drawKey(canvas, left, top, keyWidth, height, labelToDraw)
+
+            if (isTopRow && index in 0..9) {
+                val numberHint = if (index == 9) "0" else (index + 1).toString()
+                textPaint.textSize = minOf(
+                    TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 10f, resources.displayMetrics),
+                    height * 0.28f
+                )
+                textPaint.color = secondaryTextColor
+                canvas.drawText(
+                    numberHint,
+                    left + keyWidth * 0.80f,
+                    top + height * 0.33f,
+                    textPaint
+                )
+            }
         }
     }
 
@@ -1131,7 +1379,7 @@ class KeyboardView(
             function = true,
             labelTextSizeSp = geometry.iconSize,
             customBgColor = if (isShiftActive) accentColor else null,
-            customTextColor = if (isShiftActive) android.graphics.Color.WHITE else null
+            customTextColor = if (isShiftActive) onAccentColor else null
         )
 
         val isUppercase = isShiftActive
@@ -1156,10 +1404,39 @@ class KeyboardView(
         val gap = (measurement.keySpacingDp * density).toFloat()
         val startX = (measurement.contentStartDp * density).toFloat()
         val contentWidth = (measurement.contentWidthDp * density).toFloat()
-        val unitWidth = (contentWidth - (bottomLabels.size - 1) * gap) / bottomWeightTotal
-        var left = startX
+        val unitWidth = (contentWidth - 6f * gap) / 11.7f
+        val spacebarWidth = bottomRowWeights[3] * unitWidth
+        val spacebarLeft = startX + (contentWidth - spacebarWidth) / 2f
+
+        val lefts = FloatArray(7)
+        val widths = FloatArray(7)
+
+        widths[3] = spacebarWidth
+        lefts[3] = spacebarLeft
+
+        widths[2] = bottomRowWeights[2] * unitWidth
+        lefts[2] = spacebarLeft - gap - widths[2]
+
+        widths[1] = bottomRowWeights[1] * unitWidth
+        lefts[1] = lefts[2] - gap - widths[1]
+
+        widths[0] = bottomRowWeights[0] * unitWidth
+        lefts[0] = lefts[1] - gap - widths[0]
+
+        widths[4] = bottomRowWeights[4] * unitWidth
+        lefts[4] = spacebarLeft + spacebarWidth + gap
+
+        widths[5] = bottomRowWeights[5] * unitWidth
+        lefts[5] = lefts[4] + widths[4] + gap
+
+        widths[6] = bottomRowWeights[6] * unitWidth
+        lefts[6] = lefts[5] + widths[5] + gap
+
         bottomLabels.forEachIndexed { index, label ->
-            val keyWidth = bottomRowWeights[index] * unitWidth
+            val keyWidth = widths[index]
+            val left = lefts[index]
+            val isEnter = index == 6
+            val isFunction = index == 0 || index == 1 || index == 5 || index == 6
             drawKey(
                 canvas,
                 left,
@@ -1167,8 +1444,10 @@ class KeyboardView(
                 keyWidth,
                 height,
                 label,
-                index == 0 || index == 1 || index == 5,
-                tokens.typography.keyTextSize
+                isFunction,
+                tokens.typography.keyTextSize,
+                customBgColor = if (isEnter) ColorUtils.toArgbInt(tokens.colors.danger) else null,
+                customTextColor = if (isEnter) android.graphics.Color.WHITE else null
             )
             val glyph = bottomRowGlyphAt(index)
             if (glyph != null) {
@@ -1178,11 +1457,10 @@ class KeyboardView(
                     left + keyWidth / 2f,
                     top + height / 2f,
                     (keyGlyphSizeDp(geometry.iconSize, index) * density).toFloat(),
-                    keyTextColor,
+                    if (isEnter) android.graphics.Color.WHITE else keyTextColor,
                     layoutDirection
                 )
             }
-            left += keyWidth + gap
         }
     }
 
@@ -1217,7 +1495,14 @@ class KeyboardView(
         customTextColor: Int? = null
     ) {
         keyPaint.color = customBgColor ?: if (function) functionColor else keyColor
-        val radius = minOf(keyRadiusPx, keyHeight / 2f, keyWidth / 2f)
+        // Reference shape language (CR-0002): keys at least as wide as they are tall draw
+        // as full stadium pills; narrower keys draw as rounded squares with the theme
+        // corner radius.
+        val radius = if (keyWidth >= keyHeight) {
+            minOf(keyHeight / 2f, keyWidth / 2f)
+        } else {
+            minOf(keyRadiusPx, keyHeight / 2f, keyWidth / 2f)
+        }
         canvas.drawRoundRect(
             left,
             top,

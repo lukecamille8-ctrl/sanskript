@@ -7,43 +7,28 @@ import android.view.View
 
 /**
  * Bottom-row function marks, drawn as vectors in the same 24-unit stroke family as the
- * tools row. Font characters are avoided here: the platform renders `☺` as a colour
- * emoji and the return arrow's ink is too small inside a 44dp key.
+ * tools row.
  */
 internal enum class KeyGlyph {
-    /** Symbols layer mark (Material `numbers` hash form). */
     SYMBOLS,
-
-    /** Symbol Hub face mark. */
     SYMBOL_HUB,
-
-    /** Return/enter mark, drawn larger than standard key icons. */
+    SETTINGS,
     RETURN
 }
 
-/** The symbols and hub keys occupy the first two slots; Enter is the last slot. */
 internal fun bottomRowGlyphAt(keyIndex: Int): KeyGlyph? = when (keyIndex) {
     0 -> KeyGlyph.SYMBOLS
     1 -> KeyGlyph.SYMBOL_HUB
-    5 -> KeyGlyph.RETURN
+    5 -> KeyGlyph.SETTINGS
+    6 -> KeyGlyph.RETURN
     else -> null
 }
 
-/** Enter's glyph draws 20% larger than the standard key-icon box. */
 internal const val ENTER_GLYPH_SCALE: Float = 1.20f
 
-/**
- * Glyph box in dp for a bottom-row key.
- *
- * @param iconSizeDp Standard key-icon size from the active theme tokens.
- * @param keyIndex Bottom-row slot, left to right.
- */
 internal fun keyGlyphSizeDp(iconSizeDp: Double, keyIndex: Int): Double =
-    iconSizeDp * if (keyIndex == 5) ENTER_GLYPH_SCALE.toDouble() else 1.0
+    iconSizeDp * if (keyIndex == 6) ENTER_GLYPH_SCALE.toDouble() else 1.0
 
-/**
- * Draws [KeyGlyph] marks centered inside a key.
- */
 internal class KeyGlyphPainter {
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -58,16 +43,11 @@ internal class KeyGlyphPainter {
     private val hubFace = Path().apply { addCircle(12f, 12f, 8.7f, Path.Direction.CW) }
     private val hubSmile = Path().apply {
         moveTo(8.2f, 13.9f)
-        quadTo(12f, 17.6f, 15.8f, 13.9f)
+        quadTo(12.0f, 17.5f, 15.8f, 13.9f)
     }
-    private val returnMark = returnMark()
+    private val returnArrow = returnArrowMark()
+    private val sparkle = sparkleMark()
 
-    /**
-     * Draws [glyph] centered at ([centerX], [centerY]) in [color].
-     *
-     * @param sizePx Glyph box in pixels.
-     * @param layoutDirection Layout direction; the return mark mirrors in RTL.
-     */
     fun draw(
         canvas: Canvas,
         glyph: KeyGlyph,
@@ -75,55 +55,60 @@ internal class KeyGlyphPainter {
         centerY: Float,
         sizePx: Float,
         color: Int,
-        layoutDirection: Int
+        layoutDirection: Int = View.LAYOUT_DIRECTION_LTR
     ) {
         canvas.save()
         canvas.translate(centerX, centerY)
-        if (layoutDirection == View.LAYOUT_DIRECTION_RTL && glyph == KeyGlyph.RETURN) {
-            canvas.scale(-1f, 1f)
-        }
-        val scale = sizePx / GRID
+        val scale = sizePx * 1.1f / 24f
         canvas.scale(scale, scale)
-        canvas.translate(-GRID / 2f, -GRID / 2f)
+        canvas.translate(-12f, -12f)
         stroke.color = color
         fill.color = color
         when (glyph) {
             KeyGlyph.SYMBOLS -> canvas.drawPath(symbols, stroke)
-            KeyGlyph.SYMBOL_HUB -> drawHub(canvas)
-            KeyGlyph.RETURN -> canvas.drawPath(returnMark, stroke)
+            KeyGlyph.SYMBOL_HUB -> {
+                canvas.drawPath(hubFace, stroke)
+                canvas.drawCircle(9.1f, 10.0f, 1.1f, fill)
+                canvas.drawCircle(14.9f, 10.0f, 1.1f, fill)
+                canvas.drawPath(hubSmile, stroke)
+            }
+            KeyGlyph.SETTINGS -> canvas.drawPath(sparkle, stroke)
+            KeyGlyph.RETURN -> canvas.drawPath(returnArrow, stroke)
         }
         canvas.restore()
     }
 
-    private fun drawHub(canvas: Canvas) {
-        canvas.drawPath(hubFace, stroke)
-        canvas.drawCircle(9.1f, 9.9f, 1.05f, fill)
-        canvas.drawCircle(14.9f, 9.9f, 1.05f, fill)
-        canvas.drawPath(hubSmile, stroke)
-    }
-
     private fun hashMark(): Path = Path().apply {
-        moveTo(9.7f, 3.8f)
-        lineTo(8.0f, 20.2f)
-        moveTo(16.0f, 3.8f)
-        lineTo(14.3f, 20.2f)
-        moveTo(4.2f, 9.3f)
-        lineTo(19.8f, 9.3f)
-        moveTo(4.2f, 14.7f)
-        lineTo(19.8f, 14.7f)
+        moveTo(6.5f, 9.2f)
+        lineTo(17.5f, 9.2f)
+        moveTo(6.5f, 14.8f)
+        lineTo(17.5f, 14.8f)
+        moveTo(9.2f, 5.5f)
+        lineTo(9.2f, 18.5f)
+        moveTo(14.8f, 5.5f)
+        lineTo(14.8f, 18.5f)
     }
 
-    private fun returnMark(): Path = Path().apply {
-        moveTo(20.2f, 4.4f)
-        lineTo(20.2f, 14.2f)
-        lineTo(5.2f, 14.2f)
-        moveTo(10.0f, 9.2f)
-        lineTo(5.2f, 14.2f)
-        lineTo(10.0f, 19.2f)
+    private fun returnArrowMark(): Path = Path().apply {
+        moveTo(19.0f, 7.5f)
+        lineTo(19.0f, 14.0f)
+        quadTo(19.0f, 16.5f, 16.5f, 16.5f)
+        lineTo(7.0f, 16.5f)
+        moveTo(11.0f, 12.0f)
+        lineTo(6.5f, 16.5f)
+        lineTo(11.0f, 21.0f)
+    }
+
+    private fun sparkleMark(): Path = Path().apply {
+        moveTo(12f, 4f)
+        quadTo(12f, 12f, 20f, 12f)
+        quadTo(12f, 12f, 12f, 20f)
+        quadTo(12f, 12f, 4f, 12f)
+        quadTo(12f, 12f, 12f, 4f)
+        close()
     }
 
     private companion object {
-        const val GRID = 24f
         const val STROKE = 1.9f
     }
 }

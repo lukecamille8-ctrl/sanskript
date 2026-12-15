@@ -18,8 +18,9 @@ class ThemeContrastTest {
         val tokens = ThemeTokens.paper()
 
         assertEquals("light", tokens.appearance)
-        assertEquals("#D9CEC4", tokens.colors.keyboardBackground)
-        assertEquals("#F4F0EC", tokens.colors.keyBackground)
+        assertEquals("#DACDC5", tokens.colors.keyboardBackground)
+        assertEquals("#F0EBE7", tokens.colors.keyBackground)
+        assertEquals("#FF7276", tokens.colors.accent)
         assertTrue(
             "Paper theme should pass contrast validation",
             ThemeSchemaValidator.validateTokens(tokens) is ValidationResult.Success
@@ -28,6 +29,24 @@ class ThemeContrastTest {
             "Paper keycaps should remain distinct from the background",
             ColorUtils.calculateContrast(tokens.colors.keyBackground, tokens.colors.keyboardBackground) >= 1.3
         )
+    }
+
+    @Test
+    fun paperPalette_matchesTheOwnerReferenceSample() {
+        // CR-0002: the Paper palette is sampled from the owner's reference keyboard
+        // screenshot (warm beige canvas, warm white keycaps, pale rose function keys,
+        // single coral accent).
+        val colors = ThemeTokens.paper().colors
+
+        assertEquals("#E7DFDA", colors.functionKeyBackground)
+        assertEquals("#1E1E1E", colors.keyText)
+        assertEquals("#343433", colors.keySecondaryText)
+        assertEquals("#696461", colors.toolbarIcon)
+        assertEquals("#FF7276", colors.danger)
+        assertEquals("#FF7276", colors.accent)
+        // The accent and the danger color share one coral, so the keyboard reads with a
+        // single accent like the reference.
+        assertEquals(colors.accent, colors.danger)
     }
 
     @Test

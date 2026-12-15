@@ -7,6 +7,7 @@
   - Stage 2 Slices 1–5: IME service, QWERTY layout parsing, custom nine-row keyboard view, InputTarget abstraction, Back-press hierarchy, IME switch, navigation-bar matching, Paper theme
   - Keyboard UI polish (v1.4 7-icon toolbar & icon-first bottom row)
   - Stage 3: Host engines (geometry layouts + Gaussian touch model, trie dict/LM, probability-aware beam decoder, regression fixtures, mistake memory, correction lock, suggestion policy, punctuation, glide, typing policy, text tools, Keyboard Lab report) (`T01–T11`, `T13–T19`, `T21`, `T25`, `T29`, `T31`, `T35`, `T40`, `K22`, `K31`, `AL01–AL07`)
+  - CR-0002: Paper palette resampled from owner's reference screenshot; stadium-pill key shapes (13dp radius on narrow keys); toolbar glyph proportions (ink ≈38-40% row, AI + Mic chips at 74%); Material-Symbols-Rounded-style icon redraw incl. white Mic chip; coral Enter primary action restored (fixed shadowed 6-entry bottom-row label bug); verified on device (`:theme`, `:keyboard-view`)
 - **Next Steps**: Stage 4 (Interaction): Wire `:engine-text` into IME/KeyboardView and implement Gesture Arbiter (`G22`).
 - **Open Blockers**: Human setup actions (`H-1` through `H-20`, `AUTH-H-1` through `AUTH-H-10`, `H-13` device matrix).
 

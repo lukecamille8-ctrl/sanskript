@@ -15,10 +15,10 @@ class KeyboardStackGeometryTest {
     @Test
     fun allPresetsMatchDocumentedStackHeights() {
         val expected = mapOf(
-            KeyboardPreset.COMFORT to 404.0,
-            KeyboardPreset.BALANCED to 368.0,
-            KeyboardPreset.MINIMAL to 328.0,
-            KeyboardPreset.FOCUS to 288.0
+            KeyboardPreset.COMFORT to 382.0,
+            KeyboardPreset.BALANCED to 346.0,
+            KeyboardPreset.MINIMAL to 306.0,
+            KeyboardPreset.FOCUS to 256.0
         )
 
         for ((preset, expectedHeight) in expected) {
@@ -152,10 +152,10 @@ class KeyboardStackGeometryTest {
 
     @Test
     fun enterKeyIsWiderThanBeforeWhileSpaceStaysDominant() {
-        assertEquals(1.9f, bottomRowWeights[5], 0.001f)
-        assertEquals(3.5f, bottomRowWeights[3], 0.001f)
-        assertTrue("Space must remain the widest key", bottomRowWeights[3] > bottomRowWeights[5])
-        assertEquals(10.0f, bottomRowWeights.sum(), 0.001f)
+        assertEquals(1.9f, bottomRowWeights[6], 0.001f)
+        assertEquals(4.0f, bottomRowWeights[3], 0.001f)
+        assertTrue("Space must remain the widest key", bottomRowWeights[3] > bottomRowWeights[6])
+        assertEquals(11.7f, bottomRowWeights.sum(), 0.001f)
     }
 
     @Test
@@ -285,6 +285,26 @@ private class RecordingInputTarget : InputTarget {
         operations.add("space")
         receivedText.append(' ')
         currentText.append(' ')
+        return true
+    }
+
+    override fun moveLeft(): Boolean {
+        operations.add("moveLeft")
+        return true
+    }
+
+    override fun moveRight(): Boolean {
+        operations.add("moveRight")
+        return true
+    }
+
+    override fun moveUp(): Boolean {
+        operations.add("moveUp")
+        return true
+    }
+
+    override fun moveDown(): Boolean {
+        operations.add("moveDown")
         return true
     }
 }

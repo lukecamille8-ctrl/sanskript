@@ -1,5 +1,6 @@
 package app.sanskript.keyboardview
 
+import app.sanskript.keyboardview.longpress.NumberContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -23,9 +24,24 @@ class PopupManagerTest {
         assertTrue(manager.isShowing)
         assertEquals("e", manager.activeKeyId)
         assertEquals(3, manager.currentOptions.size)
+        assertEquals(0, manager.selectedIndex)
 
         val selected = manager.selectOption(0)
         assertEquals("é", selected)
+        assertFalse(manager.isShowing)
+    }
+
+    @Test
+    fun updateSelectionAndSelectCurrentOption() {
+        manager.showPopup("1", listOf("¹", "₁", "①"), initialIndex = 0, context = NumberContext.SCIENTIFIC)
+        assertTrue(manager.isShowing)
+        assertEquals(NumberContext.SCIENTIFIC, manager.activeContext)
+
+        manager.updateSelection(1)
+        assertEquals(1, manager.selectedIndex)
+
+        val selected = manager.selectCurrentOption()
+        assertEquals("₁", selected)
         assertFalse(manager.isShowing)
     }
 
