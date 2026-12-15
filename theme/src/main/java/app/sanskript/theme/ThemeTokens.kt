@@ -74,8 +74,11 @@ data class ThemeKeyboardGeometry(
     val handleStripHeight: Double = 14.0,
     val handleWidth: Double = 28.0,
     val handleThickness: Double = 3.0,
-    val rowHeights: List<Double> = listOf(46.0, 36.0, 50.0, 38.0, 44.0, 44.0, 44.0, 44.0, 30.0),
-    val rowGaps: List<Double> = listOf(0.0, 0.0, 4.0, 5.0, 5.0, 5.0, 5.0, 2.0),
+    // docs/01 §3 row budget: R1 40, R2 36, R3 40, R4 38, R5–R7 44, R8 44, R9 30.
+    val rowHeights: List<Double> = listOf(40.0, 36.0, 40.0, 38.0, 44.0, 44.0, 44.0, 44.0, 30.0),
+    // Vertical breathing room (CR-0004): 7dp between key rows, 5dp above the number
+    // row, 4dp before the sparse arrow row. Sums to 36; Comfort ≈ 414dp.
+    val rowGaps: List<Double> = listOf(0.0, 0.0, 5.0, 7.0, 7.0, 7.0, 7.0, 4.0),
     val sidePadding: Double = 3.0,
     val bottomPadding: Double = 4.0,
     val letterColumns: Int = 10,
@@ -101,37 +104,41 @@ data class ThemeTokens(
 ) {
     companion object {
         /**
-         * Creates the warm light palette aligned to the owner's supplied reference keyboard
-         * (CR-0002): warm beige canvas `#DACDC5`, warm white keycaps `#F0EBE7`, pale rose
-         * function keys `#E7DFDA`, near-black warm ink, and a single coral accent `#FF7276`
-         * (also the Enter/action color). Keycaps read as full-width-radius stadium shapes.
+         * Creates the warm light palette aligned to the owner's reference keyboard
+         * (CR-0002, refined CR-0004): warm beige canvas `#DACDC6`, warm white keycaps
+         * `#F0ECE8`, subtle pressed surface `#E5DCD5`, warm charcoal ink `#252321`,
+         * toolbar icons `#68615D`, and a single coral accent `#F3767D` (also the
+         * Enter/action color). Keycaps use soft 13dp-rounded rectangles with 5dp key
+         * gaps; row heights and gaps follow the docs/01 §3 budget exactly
+         * (R1 40, R2 36, R3 40, R4 38, R5–R7 44, R8 44, R9 30, 14dp handle).
          */
         fun paper(): ThemeTokens = ThemeTokens(
             id = "sanskript.paper",
             name = "Paper",
             appearance = "light",
             colors = ThemeColors().copy(
-                keyboardBackground = "#DACDC5",
-                keyBackground = "#F0EBE7",
-                keyPressedBackground = "#E3DBD4",
+                keyboardBackground = "#DACDC6",
+                keyBackground = "#F0ECE8",
+                keyPressedBackground = "#E5DCD5",
                 functionKeyBackground = "#E7DFDA",
-                keyText = "#1E1E1E",
+                keyText = "#252321",
                 keySecondaryText = "#343433",
-                accent = "#FF7276",
-                onAccent = "#1E1E1E",
+                accent = "#F3767D",
+                onAccent = "#252321",
                 popupBackground = "#F7F3EF",
-                popupText = "#1E1E1E",
-                toolbarBackground = "#DACDC5",
-                toolbarIcon = "#696461",
-                suggestionBackground = "#DACDC5",
-                suggestionText = "#1E1E1E",
-                spanelBackground = "#DACDC5",
+                popupText = "#252321",
+                toolbarBackground = "#DACDC6",
+                toolbarIcon = "#68615D",
+                suggestionBackground = "#DACDC6",
+                suggestionText = "#252321",
+                spanelBackground = "#DACDC6",
                 spanelSurface = "#F5F1ED",
-                spanelText = "#1E1E1E",
+                spanelText = "#252321",
                 spanelSecondaryText = "#5A5756",
-                danger = "#FF7276"
+                danger = "#F3767D"
             ),
-            shape = ThemeShape(keyRadius = 13.0)
+            shape = ThemeShape(keyRadius = 13.0, keySpacing = 5.0),
+            typography = ThemeTypography(keyTextSize = 24.0, weight = 500)
         )
 
         /** Creates the built-in system appearance tokens for the current Android light/dark mode. */

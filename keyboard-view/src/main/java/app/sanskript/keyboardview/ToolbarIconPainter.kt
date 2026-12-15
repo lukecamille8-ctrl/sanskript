@@ -6,16 +6,17 @@ import android.graphics.Path
 import android.view.View
 
 /**
- * Draws the 7 toolbar glyphs. Five of them use the official Material Symbols icon
+ * Draws the 7 toolbar glyphs. All seven use the official Material Symbols icon
  * geometry (Apache-2.0, fonts.google.com/icons), parsed once at construction by
- * [MaterialIconPathParser] and filled — the sleek solid icon language of the owner's
- * reference keyboard:
+ * [MaterialIconPathParser] and drawn in one cohesive family (owner brief §2A–B):
  * - MENU: 4 filled rounded tiles (Material `grid_view` with corners rounded to match
  *   the reference keyboard)
  * - CLIPBOARD: Material `content_paste`
  * - TRANSLATE: Material `translate`
- * - AI: Material `auto_awesome` (the standard AI sparkles) inside a coral hero chip
- * - CALCULATOR: Material `calculate`
+ * - AI: Material `auto_awesome` — neutral charcoal, no permanent badge (CR-0004/D-56;
+ *   accent appears only on active/pressed/processing states)
+ * - CALCULATOR: Material `calculate` drawn in the reference's lighter outline language,
+ *   optically scaled to match the filled glyphs
  * - SEARCH: Material `search`
  * - MIC: filled Material `mic` inside a round warm-white chip (reference microphone chip)
  */
@@ -63,12 +64,15 @@ internal class ToolbarIconPainter {
                 drawClipboardBars(canvas)
             }
             ToolbarTool.TRANSLATE -> drawMaterial(canvas, sizePx) { canvas.drawPath(translate, fill) }
-            ToolbarTool.AI -> {
-                val pillPx = sizePx / ToolbarMetrics.HERO_GLYPH_RATIO
-                drawHeroChip(canvas, pillPx, accentColor)
+            ToolbarTool.AI ->
+                // CR-0004 (owner brief §2D): the AI sparkle uses the same neutral
+                // charcoal treatment as the other icons — no permanent accent badge.
+                // The accent appears only on active/pressed/processing states (D-56).
                 drawMaterial(canvas, sizePx) { canvas.drawPath(aiSparkle, fill) }
-            }
-            ToolbarTool.CALCULATOR -> drawMaterial(canvas, sizePx) { drawOutlinedCalculator(canvas) }
+            ToolbarTool.CALCULATOR ->
+                // Slightly larger than the other glyphs: the outline style carries less
+                // ink, so it needs the extra box to match their optical size.
+                drawMaterial(canvas, sizePx * CALC_SIZE_GAIN) { drawOutlinedCalculator(canvas) }
             ToolbarTool.SEARCH -> drawMaterial(canvas, sizePx) { canvas.drawPath(magnifier, fill) }
             ToolbarTool.MIC -> {
                 val chipPx = sizePx / ToolbarMetrics.MIC_GLYPH_RATIO
@@ -117,20 +121,6 @@ internal class ToolbarIconPainter {
                 if (contour.closed) close()
             }
         }
-    }
-
-    private fun drawHeroChip(canvas: Canvas, pillPx: Float, accentColor: Int) {
-        val half = pillPx / 2f
-        fill.color = accentColor
-        fill.alpha = HERO_WASH
-        canvas.drawCircle(0f, 0f, half, fill)
-        stroke.color = accentColor
-        stroke.alpha = HERO_RING
-        stroke.strokeWidth = pillPx * HERO_RING_RATIO
-        canvas.drawCircle(0f, 0f, half - stroke.strokeWidth / 2f, stroke)
-        stroke.strokeWidth = STROKE
-        fill.alpha = OPAQUE
-        stroke.alpha = OPAQUE
     }
 
     private fun drawMicChip(canvas: Canvas, chipPx: Float, chipColor: Int) {
@@ -191,9 +181,8 @@ internal class ToolbarIconPainter {
     private companion object {
         const val GRID = 24f
         const val STROKE = 2.0f
-        const val OPAQUE = 255
-        const val HERO_WASH = 42
-        const val HERO_RING = 150
-        const val HERO_RING_RATIO = 0.045f
+
+        /** Optical size gain for the outlined calculator glyph. */
+        const val CALC_SIZE_GAIN = 1.16f
     }
 }

@@ -18,9 +18,9 @@ class ThemeContrastTest {
         val tokens = ThemeTokens.paper()
 
         assertEquals("light", tokens.appearance)
-        assertEquals("#DACDC5", tokens.colors.keyboardBackground)
-        assertEquals("#F0EBE7", tokens.colors.keyBackground)
-        assertEquals("#FF7276", tokens.colors.accent)
+        assertEquals("#DACDC6", tokens.colors.keyboardBackground)
+        assertEquals("#F0ECE8", tokens.colors.keyBackground)
+        assertEquals("#F3767D", tokens.colors.accent)
         assertTrue(
             "Paper theme should pass contrast validation",
             ThemeSchemaValidator.validateTokens(tokens) is ValidationResult.Success
@@ -33,20 +33,37 @@ class ThemeContrastTest {
 
     @Test
     fun paperPalette_matchesTheOwnerReferenceSample() {
-        // CR-0002: the Paper palette is sampled from the owner's reference keyboard
-        // screenshot (warm beige canvas, warm white keycaps, pale rose function keys,
-        // single coral accent).
+        // CR-0002, refined CR-0004: the Paper palette tracks the owner's reference
+        // keyboard (warm beige canvas, warm white keycaps, warm charcoal ink,
+        // toolbar icons one step lighter, single coral accent).
         val colors = ThemeTokens.paper().colors
 
         assertEquals("#E7DFDA", colors.functionKeyBackground)
-        assertEquals("#1E1E1E", colors.keyText)
+        assertEquals("#252321", colors.keyText)
         assertEquals("#343433", colors.keySecondaryText)
-        assertEquals("#696461", colors.toolbarIcon)
-        assertEquals("#FF7276", colors.danger)
-        assertEquals("#FF7276", colors.accent)
+        assertEquals("#68615D", colors.toolbarIcon)
+        assertEquals("#F3767D", colors.danger)
+        assertEquals("#F3767D", colors.accent)
+        assertEquals("#E5DCD5", colors.keyPressedBackground)
         // The accent and the danger color share one coral, so the keyboard reads with a
         // single accent like the reference.
         assertEquals(colors.accent, colors.danger)
+    }
+
+    @Test
+    fun suggestionText_meetsContrastDirectlyOnTheCanvas() {
+        // CR-0003/D-51: the suggestion strip paints no background, so its text must
+        // pass WCAG on the raw keyboard canvas for both built-in appearances.
+        val paper = ThemeTokens.paper()
+        val paperContrast = ColorUtils.calculateContrast(paper.colors.suggestionText, paper.colors.keyboardBackground)
+        assertTrue("Paper suggestion text contrast $paperContrast must be >= 4.5", paperContrast >= 4.5)
+
+        val graphite = ThemeTokens.systemDefault(isDark = true)
+        val graphiteContrast = ColorUtils.calculateContrast(
+            graphite.colors.suggestionText,
+            graphite.colors.keyboardBackground
+        )
+        assertTrue("Graphite suggestion text contrast $graphiteContrast must be >= 4.5", graphiteContrast >= 4.5)
     }
 
     @Test

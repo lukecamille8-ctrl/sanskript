@@ -20,7 +20,11 @@ internal enum class KeyGlyph {
     SEARCH,
     CHECK,
     ARROW_FORWARD,
-    KEYBOARD_HIDE
+    KEYBOARD_HIDE,
+    SHIFT,
+    SHIFT_FILLED,
+    CAPS_LOCK,
+    BACKSPACE
 }
 
 internal fun bottomRowGlyphAt(keyIndex: Int): KeyGlyph? = when (keyIndex) {
@@ -77,6 +81,8 @@ internal class KeyGlyphPainter {
     private val check = checkMark()
     private val arrowForward = arrowForwardMark()
     private val keyboardHide = keyboardHideMark()
+    private val shift = shiftMark()
+    private val backspace = backspaceMark()
 
     fun draw(
         canvas: Canvas,
@@ -111,6 +117,13 @@ internal class KeyGlyphPainter {
             KeyGlyph.CHECK -> canvas.drawPath(check, stroke)
             KeyGlyph.ARROW_FORWARD -> canvas.drawPath(arrowForward, stroke)
             KeyGlyph.KEYBOARD_HIDE -> canvas.drawPath(keyboardHide, stroke)
+            KeyGlyph.SHIFT -> canvas.drawPath(shift, stroke)
+            KeyGlyph.SHIFT_FILLED -> canvas.drawPath(shift, fill)
+            KeyGlyph.CAPS_LOCK -> {
+                canvas.drawPath(shift, fill)
+                canvas.drawCircle(12f, 21.4f, 1.15f, fill)
+            }
+            KeyGlyph.BACKSPACE -> canvas.drawPath(backspace, stroke)
         }
         canvas.restore()
     }
@@ -236,6 +249,41 @@ internal class KeyGlyphPainter {
         moveTo(9.9f, 18f)
         lineTo(12f, 20.1f)
         lineTo(14.1f, 18f)
+    }
+
+    /**
+     * Material `arrow_upward` shift mark (docs/11 §4). Drawn stroked for the idle
+     * state and filled when shift is armed ([KeyGlyph.SHIFT_FILLED]); the caps-lock
+     * variant adds the underline dot.
+     */
+    private fun shiftMark(): Path = Path().apply {
+        moveTo(12f, 4.4f)
+        lineTo(19.4f, 11.8f)
+        lineTo(14.9f, 11.8f)
+        lineTo(14.9f, 19.2f)
+        lineTo(9.1f, 19.2f)
+        lineTo(9.1f, 11.8f)
+        lineTo(4.6f, 11.8f)
+        close()
+    }
+
+    /** Material `backspace` outline: tag contour with an × (docs/11 §4). */
+    private fun backspaceMark(): Path = Path().apply {
+        moveTo(21.2f, 4.9f)
+        lineTo(8.7f, 4.9f)
+        quadTo(8.1f, 4.9f, 7.7f, 5.4f)
+        lineTo(2.7f, 12f)
+        lineTo(7.7f, 18.6f)
+        quadTo(8.1f, 19.1f, 8.7f, 19.1f)
+        lineTo(21.2f, 19.1f)
+        quadTo(21.9f, 19.1f, 21.9f, 18.4f)
+        lineTo(21.9f, 5.6f)
+        quadTo(21.9f, 4.9f, 21.2f, 4.9f)
+        close()
+        moveTo(11.5f, 9.3f)
+        lineTo(16.5f, 14.7f)
+        moveTo(16.5f, 9.3f)
+        lineTo(11.5f, 14.7f)
     }
 
     private companion object {

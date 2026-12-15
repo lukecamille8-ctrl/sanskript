@@ -132,6 +132,10 @@ class SanskriptIME : InputMethodService() {
         renderer.shiftState.reset()
         renderer.shiftState.autoCapitalizeEnabled = shouldAutoCapitalizeField(editorInfo)
         pushEnterAction(editorInfo)
+        // Spacebar language indicator (CR-0004): the actual languages of the active
+        // stack. The bundled default layout types English; multilingual layouts append
+        // their codes ("FR • EN") when language switching lands (Stage 8).
+        renderer.spacebarLabel = "EN"
     }
 
     /**

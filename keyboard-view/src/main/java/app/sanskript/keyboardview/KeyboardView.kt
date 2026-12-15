@@ -153,11 +153,15 @@ object KeyboardStackGeometry {
                     KeyboardPreset.FOCUS -> 0.38
                 }
             } else {
+                // Portrait (CR-0004): sizes the stack at its docs/01 §3 baseline on modern
+                // tall phones (≈368–414dp), so letter rows render at their 44dp token
+                // height with the full 7dp row gaps instead of being squeezed to ~36dp.
+                // Small phones scale down proportionally through verticalScale.
                 when (preset) {
-                    KeyboardPreset.COMFORT -> 0.38
-                    KeyboardPreset.BALANCED -> 0.35
-                    KeyboardPreset.MINIMAL -> 0.31
-                    KeyboardPreset.FOCUS -> 0.27
+                    KeyboardPreset.COMFORT -> 0.46
+                    KeyboardPreset.BALANCED -> 0.43
+                    KeyboardPreset.MINIMAL -> 0.37
+                    KeyboardPreset.FOCUS -> 0.33
                 }
             }
             heightDp * ratio
@@ -523,6 +527,19 @@ class KeyboardView(
         invalidate()
     }
 
+    /**
+     * Spacebar language indicator (CR-0004, owner brief §5): the actual enabled
+     * languages, e.g. `"EN"` or `"FR • EN"` once multilingual layouts are active.
+     * The IME owns the value; empty by default so the spacebar stays unlabelled
+     * until real language state exists (never hard-coded).
+     */
+    var spacebarLabel: String = ""
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+
     // --- Enter long-press menu (vertical glide-select list, docs/18 §8) ----------------
     private var enterMenuShowing = false
     private var enterMenuItems: List<EnterMenuItem> = emptyList()
@@ -545,6 +562,7 @@ class KeyboardView(
     private val panelTextColor = ColorUtils.toArgbInt(tokens.colors.spanelText)
     private val panelSecondaryColor = ColorUtils.toArgbInt(tokens.colors.spanelSecondaryText)
     private val dangerColor = ColorUtils.toArgbInt(tokens.colors.danger)
+    private val pressedColor = ColorUtils.toArgbInt(tokens.colors.keyPressedBackground)
     private val keyRadiusPx = (tokens.shape.keyRadius * density).toFloat()
     private var safeInsetLeftPx = 0
     private var safeInsetRightPx = 0
@@ -649,6 +667,13 @@ class KeyboardView(
     private var pressedKeyHeight: Float = 0f
 
     private var pressedHitIndex: Int = -1
+
+    /**
+     * Raw hit-test zone of the pressed letter-row key, including the special row-6
+     * zones (`-1` = shift, `keys.size` = backspace) so draw can tint the exact
+     * pressed keycap; [pressedHitIndex] alone cannot distinguish shift from backspace.
+     */
+    private var pressedZone: Int = Int.MIN_VALUE
 
     private val keyLongPressRunnable = Runnable {
         if (touchDownRow < 0) return@Runnable
@@ -1254,6 +1279,7 @@ class KeyboardView(
                 }
 
                 pressedHitIndex = -1
+                pressedZone = Int.MIN_VALUE
 
                 if (touchDownRow == 3 && pressedNumberIndex in numberLabels.indices) {
                     pressedHitIndex = pressedNumberIndex
@@ -1276,6 +1302,7 @@ class KeyboardView(
                         measurement = measurement,
                         letterColumns = geometry.letterColumns
                     )
+                    pressedZone = hitIndex
                     if (hitIndex in keys.indices) {
                         pressedHitIndex = hitIndex
                         val key = keys[hitIndex]
@@ -1720,12 +1747,12 @@ class KeyboardView(
         val contentWidth = (measurement.contentWidthDp * density).toFloat()
         val slotWidth = contentWidth / DefaultToolbar.SLOT_COUNT
         val glyphPx = ToolbarMetrics.glyphPx(height, slotWidth)
-        val heroPillPx = ToolbarMetrics.heroPx(height, slotWidth)
         val micPx = ToolbarMetrics.micPx(height, slotWidth)
         val direction = layoutDirection
         DefaultToolbar.slots.forEachIndexed { index, tool ->
+            // Seven evenly distributed slots (owner brief §2C): identical glyph boxes
+            // and vertical alignment everywhere except the microphone's round chip.
             val size = when (tool) {
-                ToolbarTool.AI -> heroPillPx * ToolbarMetrics.HERO_GLYPH_RATIO
                 ToolbarTool.MIC -> micPx * ToolbarMetrics.MIC_GLYPH_RATIO
                 else -> glyphPx
             }
@@ -1789,7 +1816,7 @@ class KeyboardView(
             textPaint.color = suggestionTextColor
             textPaint.textSize = TypedValue.applyDimension(
                 TypedValue.COMPLEX_UNIT_SP,
-                15f,
+                SUGGESTION_TEXT_SP,
                 resources.displayMetrics
             )
             drawCenteredText(canvas, suggestion, chipLeft + chipWidthPx / 2f, top, height)
@@ -1808,7 +1835,9 @@ class KeyboardView(
                 top,
                 unitWidth,
                 height,
-                label
+                label,
+                labelTextSizeSp = NUMBER_KEY_TEXT_SP,
+                pressed = touchDownRow == 3 && pressedNumberIndex == index
             )
         }
     }
@@ -1827,7 +1856,15 @@ class KeyboardView(
             val left = startX + key.x.toFloat() * unitWidth + index * gap
             val labelToDraw = if (isUppercase) key.label.uppercase() else key.label.lowercase()
             val keyWidth = key.width.toFloat() * unitWidth
-            drawKey(canvas, left, top, keyWidth, height, labelToDraw)
+            drawKey(
+                canvas,
+                left,
+                top,
+                keyWidth,
+                height,
+                labelToDraw,
+                pressed = (touchDownRow == 4 || touchDownRow == 5) && pressedZone == index
+            )
         }
     }
 
@@ -1837,41 +1874,71 @@ class KeyboardView(
         val unitWidth = (KeyboardStackGeometry.shiftLetterUnitWidthDp(measurement, geometry.letterColumns) * density).toFloat()
 
         val isShiftActive = shiftState.mode != ShiftMode.OFF || shifted
-        val shiftIcon = when (shiftState.mode) {
-            ShiftMode.OFF -> if (shifted) "⬆" else "⇧"
-            ShiftMode.ONE_SHOT -> "⬆"
-            ShiftMode.CAPS_LOCK -> "⇪"
-            ShiftMode.COMMAND_MODE -> "⌘"
+        // Icon-first shift/backspace marks (docs/11 §4: `arrow_upward` filled when on,
+        // underline dot = caps lock; `backspace` outline), replacing the old text glyphs.
+        val shiftGlyph = when (shiftState.mode) {
+            ShiftMode.OFF -> if (shifted) KeyGlyph.SHIFT_FILLED else KeyGlyph.SHIFT
+            ShiftMode.ONE_SHOT -> KeyGlyph.SHIFT_FILLED
+            ShiftMode.CAPS_LOCK -> KeyGlyph.CAPS_LOCK
+            ShiftMode.COMMAND_MODE -> null
         }
 
+        val shiftPressed = touchDownRow == 6 && pressedZone == -1
         drawKey(
             canvas = canvas,
             left = startX,
             top = top,
             keyWidth = 1.5f * unitWidth,
             keyHeight = height,
-            label = shiftIcon,
+            label = if (shiftGlyph == null) "⌘" else "",
             function = true,
-            labelTextSizeSp = geometry.iconSize,
+            pressed = shiftPressed,
             customBgColor = if (isShiftActive) accentColor else null,
             customTextColor = if (isShiftActive) onAccentColor else null
         )
+        if (shiftGlyph != null) {
+            keyGlyphPainter.draw(
+                canvas,
+                shiftGlyph,
+                startX + 0.75f * unitWidth,
+                top + height / 2f,
+                (geometry.iconSize * density).toFloat(),
+                if (isShiftActive) onAccentColor else keyTextColor
+            )
+        }
 
         val isUppercase = isShiftActive
         keys.forEachIndexed { index, key ->
             val left = startX + key.x.toFloat() * unitWidth + (index + 1) * gap
             val labelToDraw = if (isUppercase) key.label.uppercase() else key.label.lowercase()
-            drawKey(canvas, left, top, key.width.toFloat() * unitWidth, height, labelToDraw)
+            drawKey(
+                canvas,
+                left,
+                top,
+                key.width.toFloat() * unitWidth,
+                height,
+                labelToDraw,
+                pressed = touchDownRow == 6 && pressedZone == index
+            )
         }
+        val backspaceLeft = startX + 8.5f * unitWidth + (keys.size + 1) * gap
         drawKey(
             canvas,
-            startX + 8.5f * unitWidth + (keys.size + 1) * gap,
+            backspaceLeft,
             top,
             1.5f * unitWidth,
             height,
-            "⌫",
+            "",
             true,
-            geometry.iconSize
+            pressed = touchDownRow == 6 && pressedZone == keys.size
+        )
+        keyGlyphPainter.draw(
+            canvas,
+            KeyGlyph.BACKSPACE,
+            backspaceLeft + 0.75f * unitWidth,
+            top + height / 2f,
+            (geometry.iconSize * density).toFloat(),
+            keyTextColor
         )
     }
 
@@ -1925,7 +1992,8 @@ class KeyboardView(
                 isFunction,
                 tokens.typography.keyTextSize,
                 customBgColor = if (isEnter) ColorUtils.toArgbInt(tokens.colors.danger) else null,
-                customTextColor = if (isEnter) android.graphics.Color.WHITE else null
+                customTextColor = if (isEnter) android.graphics.Color.WHITE else null,
+                pressed = touchDownRow == 7 && pressedBottomKeyIndex == index && !isEnter
             )
             // Enter's mark follows the editor action (docs/11 §4); other keys are static.
             val glyph = if (index == 6) enterGlyphFor(enterAction) else bottomRowGlyphAt(index)
@@ -1940,6 +2008,24 @@ class KeyboardView(
                     layoutDirection
                 )
             }
+        }
+
+        // Spacebar language indicator (CR-0004): subtle, centered, actual languages only —
+        // set by the IME when language state exists (e.g. "EN", "FR • EN"); empty → none.
+        if (!spacebarLabel.isNullOrEmpty()) {
+            textPaint.color = secondaryTextColor
+            textPaint.textSize = TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_SP,
+                SPACEBAR_LABEL_SP,
+                resources.displayMetrics
+            )
+            drawCenteredText(
+                canvas,
+                spacebarLabel!!,
+                lefts[3] + widths[3] / 2f,
+                top,
+                height
+            )
         }
     }
 
@@ -2002,12 +2088,19 @@ class KeyboardView(
         function: Boolean = false,
         labelTextSizeSp: Double = tokens.typography.keyTextSize,
         customBgColor: Int? = null,
-        customTextColor: Int? = null
+        customTextColor: Int? = null,
+        pressed: Boolean = false
     ) {
-        keyPaint.color = customBgColor ?: if (function) functionColor else keyColor
-        // Shape language: square keycaps with soft rounded corners (owner request), like the
-        // reference keyboard's clean near-square keys — not full stadium pills.
-        val radius = KEYCAP_CORNER_RADIUS_DP * density
+        keyPaint.color = when {
+            customBgColor != null -> customBgColor
+            pressed -> pressedColor
+            function -> functionColor
+            else -> keyColor
+        }
+        // Shape language: soft rounded keycaps driven by the theme's `keyRadius` token
+        // (13dp on Paper), clamped to the key's own size so compact landscape keys and
+        // chips never over-round.
+        val radius = minOf(keyRadiusPx, keyHeight * 0.32f, keyWidth * 0.5f)
         canvas.drawRoundRect(
             left,
             top,
@@ -2347,9 +2440,6 @@ class KeyboardView(
          */
         const val LEGEND_HEIGHT_RATIO = 0.65f
 
-        /** Square-keycap corner radius (owner request: square keys, rounded corners). */
-        const val KEYCAP_CORNER_RADIUS_DP = 7f
-
         /** Cursor-arrow long-press repeat timing (owner request). */
         const val ARROW_REPEAT_START_DELAY_MS = 300L
         const val ARROW_REPEAT_INTERVAL_MS = 140L
@@ -2381,6 +2471,15 @@ class KeyboardView(
         /** Scrollable suggestion strip metrics, shared by draw and touch. */
         const val SUGGESTION_CHIP_WIDTH_DP = 92f
         const val SUGGESTION_CHIP_GAP_DP = 8f
+
+        /** Suggestion word size (docs/18 §6: 16sp cells). */
+        const val SUGGESTION_TEXT_SP = 16f
+
+        /** Number-row digits render a step under letters (docs/18 §1: digits 20sp). */
+        const val NUMBER_KEY_TEXT_SP = 20.0
+
+        /** Spacebar language-indicator size (subtle, per CR-0004). */
+        const val SPACEBAR_LABEL_SP = 13f
 
         /** Scientific calculator panel metrics (TL01/MF01). */
         const val CALC_COLS = 6

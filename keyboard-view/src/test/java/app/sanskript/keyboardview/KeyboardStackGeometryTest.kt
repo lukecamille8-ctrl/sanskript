@@ -14,13 +14,14 @@ class KeyboardStackGeometryTest {
 
     @Test
     fun allPresetsMatchDocumentedStackHeights() {
-        // CR-0002 follow-up: the toolbar row grew to 46dp and the cursor-arrow row (R9)
-        // is now visible in COMFORT and BALANCED (owner request: arrows in their own row).
+        // CR-0004: rows follow the docs/01 §3 budget (R1 40, R3 40, R5–R7 44) with the
+        // owner brief's 7dp vertical breathing room (gaps 0,0,5,7,7,7,7,4 = 37) and the
+        // cursor-arrow row (R9) visible in COMFORT and BALANCED.
         val expected = mapOf(
-            KeyboardPreset.COMFORT to 420.0,
-            KeyboardPreset.BALANCED to 384.0,
-            KeyboardPreset.MINIMAL to 338.0,
-            KeyboardPreset.FOCUS to 288.0
+            KeyboardPreset.COMFORT to 415.0,
+            KeyboardPreset.BALANCED to 379.0,
+            KeyboardPreset.MINIMAL to 339.0,
+            KeyboardPreset.FOCUS to 299.0
         )
 
         for ((preset, expectedHeight) in expected) {
@@ -32,7 +33,21 @@ class KeyboardStackGeometryTest {
     @Test
     fun dynamicHeightRatioScalingScalesProportionally() {
         val result = KeyboardStackGeometry.measure(widthDp = 411.0, heightDp = 914.0, preset = KeyboardPreset.COMFORT, tokens = tokens)
-        assertEquals(914.0 * 0.38, result.stackHeightDp, 0.001)
+        assertEquals(914.0 * 0.46, result.stackHeightDp, 0.001)
+    }
+
+    @Test
+    fun portraitStacksRenderAtTheirBaselineOnModernPhones() {
+        // CR-0004: on a modern tall phone the portrait presets must size the stack at
+        // (or within a few dp of) the docs/01 §3 baseline so letter rows render at
+        // their 44dp token height with full 7dp gaps instead of being squeezed.
+        val balanced = KeyboardStackGeometry.measure(411.0, 892.0, KeyboardPreset.BALANCED, tokens)
+        assertTrue(
+            "BALANCED stack ${balanced.stackHeightDp} should approach its 379dp baseline",
+            balanced.stackHeightDp >= 379.0 * 0.99
+        )
+        val letterRow = balanced.rowHeightsDp[5]
+        assertTrue("Letter row $letterRow must stay substantial", letterRow >= 43.0)
     }
 
     @Test
