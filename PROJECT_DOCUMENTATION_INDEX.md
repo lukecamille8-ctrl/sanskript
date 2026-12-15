@@ -3,8 +3,8 @@
 This index inventories all Markdown documentation files in the Sanskript™ project in compliance with Gate 0 review protocols.
 
 ## Inventory Summary
-- **Total Markdown Documents Discovered**: 53
-- **Total Documents Successfully Reviewed**: 53
+- **Total Markdown Documents Discovered**: 58
+- **Total Documents Successfully Reviewed**: 58
 - **Inaccessible / Excluded**: 0 (Git internals excluded)
 
 ---
@@ -60,9 +60,13 @@ This index inventories all Markdown documentation files in the Sanskript™ proj
 | `docs/CHANGE_REQUESTS/CR-0002-keyboard-reference-alignment.md` | Change request | Paper theme and reference alignment |
 | `docs/CHANGE_REQUESTS/CR-0003-enter-system-and-transparent-suggestions.md` | Change request | Enter behavior and suggestion-strip appearance |
 | `docs/CHANGE_REQUESTS/CR-0004-keyboard-final-visual-balance.md` | Change request | Final keyboard geometry and layout correction |
+| `docs/CHANGE_REQUESTS/CR-0005-bimanual-calculator.md` | Change request | Bimanual calculator and first scientific surface |
+| `docs/CHANGE_REQUESTS/CR-0006-calculator-deferred-scope.md` | Change request | Extended math, finance, units, precision, and drawer pages |
 | `docs/DECISIONS/ADR-0001-keyboard-paper-default.md` | Decision record | Paper default theme and keyboard choices |
 | `docs/DECISIONS/ADR-0002-enter-system-and-r3-strip.md` | Decision record | Contextual Enter and transparent suggestions |
 | `docs/DECISIONS/ADR-0003-keyboard-final-balance.md` | Decision record | Six-section Balanced layout and shared key grid |
+| `docs/DECISIONS/ADR-0004-bimanual-calculator.md` | Decision record | Two-hand calculator keypad and scientific access |
+| `docs/DECISIONS/ADR-0005-calculator-extended-math.md` | Decision record | Typed values and deterministic extended calculator |
 | `docs/KEYBOARD_LAB_REPORT.md` | Keyboard lab reports | Performance and latency benchmarks |
 | `docs/LICENSES.md` | License compliance | SBOM and license verification |
 | `sources/01_MASTER_SPEC_formerly_OmniType.md` | Original master specification | Foundational requirements reference |

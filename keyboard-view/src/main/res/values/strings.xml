@@ -1,0 +1,10 @@
+<resources>
+    <string name="calculator_error_syntax">Check expression</string>
+    <string name="calculator_error_unknown_token">Unknown symbol</string>
+    <string name="calculator_error_domain">Outside valid range</string>
+    <string name="calculator_error_divide_by_zero">Cannot divide by zero</string>
+    <string name="calculator_error_overflow">Number too large</string>
+    <string name="calculator_error_underflow">Number too small</string>
+    <string name="calculator_error_needs_real">Real number required</string>
+    <string name="calculator_error_argument">Check function inputs</string>
+</resources>

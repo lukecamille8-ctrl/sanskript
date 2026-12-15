@@ -55,6 +55,7 @@
 - TR01–TR04: stale response never overwrites newer text; source/target buffers separate; no auto-send; fr-CA vs fr-FR variant selectable.
 - SE01–SE03: first external query shows notice; private session leaves no history.
 - TL01–TL04: `250+350`→600 chip; `50 usd to eur` with timestamp; dictionary offline entry; deterministic results equal reference values (golden file).
+- CR-0006/TL01/MF01/AL08: matrices/vectors parse and round-trip; determinant/inverse/transpose/dot/cross/norm and matrix/vector arithmetic match goldens; derivation/integration/summation/product/root solvers and linsolve return reference values with caret-safe errors; vector statistics and linear regression/correlation match reference values; percentage change, finance functions, and dimensional conversion match the calculator contract; precision and rounding settings update display live; all 12 drawer pages remain reachable without overlapping tabs.
 - TL05–TL26: each tool opens in S-Panel, has empty/loading/error states and Insert/Copy/Save.
 - KL01: library items keep provenance label (local/imported/generated).
 ## Clipboard (CL01–CL20)

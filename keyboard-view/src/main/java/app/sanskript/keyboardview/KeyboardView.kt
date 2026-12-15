@@ -16,12 +16,22 @@ import android.view.WindowManager
 import app.sanskript.ime.InputTarget
 import app.sanskript.keyboardlayouts.KeyboardLayout
 import app.sanskript.keyboardlayouts.LayoutKey
-import app.sanskript.keyboardview.calculator.ScientificCalculator
+import app.sanskript.enginemath.calculator.CalculatorEngine
+import app.sanskript.keyboardview.calculator.CalcDrawerItem
+import app.sanskript.keyboardview.calculator.CalcDrawerPage
+import app.sanskript.keyboardview.calculator.CalcEffect
+import app.sanskript.keyboardview.calculator.CalcKeyId
+import app.sanskript.keyboardview.calculator.CalcKeyGlyph
+import app.sanskript.keyboardview.calculator.CalcKeyStyle
+import app.sanskript.keyboardview.calculator.CalcDrawerContent
+import app.sanskript.keyboardview.calculator.CalcRect
+import app.sanskript.keyboardview.calculator.CalculatorGeometry
+import app.sanskript.keyboardview.calculator.CalculatorPressTarget
+import app.sanskript.keyboardview.calculator.CalculatorState
 import app.sanskript.keyboardview.longpress.NumberAlternatives
 import app.sanskript.keyboardview.longpress.NumberContext
 import app.sanskript.theme.ColorUtils
 import app.sanskript.theme.ThemeTokens
-import java.math.BigDecimal
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.hypot
@@ -669,29 +679,61 @@ class KeyboardView(
     val popupManager = PopupManager()
     private var popupShowAnimationStartMs: Long = 0L
 
-    // --- Scientific calculator panel (TL01/MF01) -------------------------------------
+    // --- Bimanual calculator panel (CR-0005, TL01/MF01) --------------------------------
     private var calculatorOpen = false
-    private val calculatorExpression = StringBuilder()
-    private var calculatorDegrees = true
-    private var calculatorAns: BigDecimal = BigDecimal.ZERO
-    private var calculatorPressedKey = -1
+    private var calculatorState = CalculatorState()
+    private var calculatorPressedTarget: CalculatorPressTarget? = null
+    /** true while a drawer drag is scrolling content (suppresses long-press). */
+    private var calculatorScrolling = false
+    private var calculatorTabScrolling = false
 
-    /** True while the scientific calculator panel replaces the keyboard rows. */
+    /** Drawer drag start Y for scroll gesture detection. */
+    private var calculatorScrollStartY = 0f
+    private var calculatorScrollStartX = 0f
+
+    /** Drawer drag accumulated scroll offset while dragging. */
+    private var calculatorScrollStartPx = 0f
+    private var calculatorTabScrollStartPx = 0f
+    private var calculatorDrawerScrollPx = 0f
+    private var calculatorTabScrollPx = 0f
+    private var calculatorLongPressTriggered = false
+    private val calculatorLongPress = Runnable {
+        val target = calculatorPressedTarget
+        if (target is CalculatorPressTarget.DrawerItem &&
+            target.item is CalcDrawerItem.HistoryEntry &&
+            target.page == CalcDrawerPage.HISTORY
+        ) {
+            calculatorLongPressTriggered = true
+            calculatorState = calculatorState.onDrawerItem(
+                CalcDrawerPage.HISTORY,
+                target.item,
+                longPress = true
+            ).first
+            calculatorPressedTarget = null
+            invalidate()
+        }
+    }
+
+    /** True while the calculator panel replaces the keyboard rows. */
     fun isCalculatorOpen(): Boolean = calculatorOpen
 
     /** Opens the calculator panel (toolbar calculator icon). */
     fun openCalculator() {
         calculatorOpen = true
         dismissPopup()
-        calculatorPressedKey = -1
+        calculatorPressedTarget = null
+        calculatorTabScrollPx = 0f
+        calculatorDrawerScrollPx = 0f
         invalidate()
     }
 
-    /** Closes the calculator panel and resets its expression. */
+    /** Closes the calculator panel and resets its session state. */
     fun closeCalculator() {
         calculatorOpen = false
-        calculatorExpression.clear()
-        calculatorPressedKey = -1
+        calculatorState = calculatorState.reset()
+        calculatorPressedTarget = null
+        calculatorDrawerScrollPx = 0f
+        calculatorTabScrollPx = 0f
         invalidate()
     }
 
@@ -1543,7 +1585,7 @@ class KeyboardView(
             }
             MotionEvent.ACTION_CANCEL -> {
                 if (calculatorOpen) {
-                    calculatorPressedKey = -1
+                    calculatorPressedTarget = null
                     invalidate()
                     return true
                 }
@@ -2138,297 +2180,525 @@ class KeyboardView(
         }
     }
 
-    // --- Scientific calculator panel (TL01/MF01) --------------------------------------
+    // --- Bimanual calculator panel (CR-0005, TL01/MF01) --------------------------------
 
-    private val FUNCTION_TOKENS = listOf("sin(", "cos(", "tan(", "ln(", "log(", "√(")
-
-    private val calculatorKeys = listOf(
-        "sin", "cos", "tan", "ln", "log", "√",
-        "(", ")", "^", "!", "π", "e",
-        "7", "8", "9", "÷", "C", "⌫",
-        "4", "5", "6", "×", "%", "ans",
-        "1", "2", "3", "−", ".", "=",
-        "0", "+"
-    )
-
-    private fun calculatorDisplayRect(): android.graphics.RectF {
+    /** Assembles the panel geometry from the shared stack measurement (px). */
+    private fun calculatorGeometry(): CalculatorGeometry? {
+        if (!calculatorOpen) return null
         val startX = (measurement.contentStartDp * density).toFloat()
         val contentWidth = (measurement.contentWidthDp * density).toFloat()
-        return android.graphics.RectF(
-            startX,
-            CALC_DISPLAY_TOP_DP * density,
-            startX + contentWidth,
-            (CALC_DISPLAY_TOP_DP + CALC_DISPLAY_HEIGHT_DP) * density
-        )
-    }
-
-    /** Rect of keypad key [index] (0..31) or the wide insert key ([CALC_INSERT_KEY]). */
-    private fun calculatorKeyRect(index: Int): android.graphics.RectF {
-        val startX = (measurement.contentStartDp * density).toFloat()
-        val contentWidth = (measurement.contentWidthDp * density).toFloat()
-        val gap = (measurement.keySpacingDp * density).toFloat()
-        val keyWidth = (contentWidth - 5 * gap) / CALC_COLS
-        val keypadTop = calculatorDisplayRect().bottom + CALC_KEYPAD_GAP_DP * density
-        // Keep the keypad inside the keyboard stack (above the navigation-bar inset) so the
-        // bottom row never lands in the system gesture zone or under the nav bar.
+        val displayTop = CALC_DISPLAY_TOP_DP * density
+        val displayHeight = CALC_DISPLAY_HEIGHT_DP * density
+        val keypadTop = displayTop + displayHeight + CALC_KEYPAD_GAP_DP * density
         val stackBottom = (measurement.stackHeightDp * density).toFloat()
-        val keypadHeight = stackBottom - keypadTop - CALC_PADDING_DP * density
-        val keyHeight = (keypadHeight - (CALC_ROWS - 1) * gap) / CALC_ROWS
-        val row = if (index == CALC_INSERT_KEY) 5 else index / CALC_COLS
-        val col = if (index == CALC_INSERT_KEY) 2 else index % CALC_COLS
-        val spanCols = if (index == CALC_INSERT_KEY) 4 else 1
-        val left = startX + col * (keyWidth + gap)
-        val width = spanCols * keyWidth + (spanCols - 1) * gap
-        return android.graphics.RectF(left, keypadTop + row * (keyHeight + gap), left + width, 0f)
-            .also { it.bottom = it.top + keyHeight }
-    }
-
-    /** Hit-tests a calculator key; [CALC_INSERT_KEY] for the wide insert key, -1 if none. */
-    private fun calculatorKeyAt(x: Float, y: Float): Int {
-        for (index in 0 until CALC_COLS * CALC_COLS) {
-            val row = index / CALC_COLS
-            val col = index % CALC_COLS
-            if (row == 5 && col >= 2) continue
-            if (calculatorKeyRect(index).contains(x, y)) return index
-        }
-        if (calculatorKeyRect(CALC_INSERT_KEY).contains(x, y)) return CALC_INSERT_KEY
-        return -1
-    }
-
-    private fun calculatorCloseChipRect(display: android.graphics.RectF): android.graphics.RectF =
-        android.graphics.RectF(
-            display.left + CALC_DISPLAY_PAD_DP * density,
-            display.centerY() - CALC_CHIP_SIZE_DP * density / 2f,
-            display.left + CALC_DISPLAY_PAD_DP * density + CALC_CHIP_SIZE_DP * density,
-            display.centerY() + CALC_CHIP_SIZE_DP * density / 2f
-        )
-
-    private fun calculatorDegChipRect(display: android.graphics.RectF): android.graphics.RectF {
-        val close = calculatorCloseChipRect(display)
-        return android.graphics.RectF(
-            close.right + CALC_CHIP_GAP_DP * density,
-            display.centerY() - CALC_CHIP_SIZE_DP * density / 2f,
-            close.right + CALC_CHIP_GAP_DP * density + CALC_DEG_CHIP_WIDTH_DP * density,
-            display.centerY() + CALC_CHIP_SIZE_DP * density / 2f
+        val keypadBottom = stackBottom - CALC_PADDING_DP * density
+        if (keypadBottom - keypadTop < CALC_MIN_KEYPAD_HEIGHT_DP * density) return null
+        return CalculatorGeometry(
+            contentStart = startX,
+            contentWidth = contentWidth,
+            displayTop = displayTop,
+            displayHeight = displayHeight,
+            keypadTop = keypadTop,
+            keypadBottom = keypadBottom,
+            gap = CALC_KEYPAD_GAP_DP * density,
+            minimumTouchTarget = 48f * density
         )
     }
 
-    /** Live evaluation for the display: (text, isError). */
-    private fun calculatorLiveResult(): Pair<String, Boolean> {
-        if (calculatorExpression.isEmpty()) return "" to false
-        return try {
-            val value = ScientificCalculator.evaluate(
-                calculatorExpression.toString(),
-                if (calculatorDegrees) ScientificCalculator.AngleMode.DEGREES
-                else ScientificCalculator.AngleMode.RADIANS,
-                calculatorAns
-            )
-            ScientificCalculator.format(value) to false
-        } catch (_: ScientificCalculator.EvaluationException) {
-            "Can't evaluate" to true
+    /** Resolves the panel target under (x, y), or null. */
+    private fun calculatorHitTarget(x: Float, y: Float): CalculatorPressTarget? {
+        val geometry = calculatorGeometry() ?: return null
+        // Display chips first (they overlay the display card).
+        val chips = geometry.displayChips(
+            memoryVisible = calculatorState.isMemorySet,
+            radixVisible = calculatorState.radix != 10
+        )
+        for ((chip, rect) in chips) {
+            if (rect.contains(x, y)) return CalculatorPressTarget.Chip(chip)
         }
+        // fn drawer tabs and grid (when open).
+        if (calculatorState.drawerPage != null) {
+            for ((page, rect) in geometry.drawerTabRects(calculatorTabScrollPx)) {
+                if (rect.left >= geometry.contentStart && rect.right <= geometry.contentStart + geometry.contentWidth &&
+                    rect.contains(x, y)
+                ) return CalculatorPressTarget.Tab(page)
+            }
+            val page = calculatorState.drawerPage ?: return null
+            val items = CalcDrawerContent.items(page, calculatorState)
+            val fullWidth = page == CalcDrawerPage.HISTORY
+            for ((item, rect) in geometry.drawerGridRects(items, calculatorDrawerScrollPx, fullWidth)) {
+                if (item is CalcDrawerItem.Info) continue
+                if (rect.contains(x, y)) return CalculatorPressTarget.DrawerItem(page, item)
+            }
+            return null
+        }
+        return geometry.keyAt(x, y, calculatorState.shiftLatched)
+            ?.let { CalculatorPressTarget.Key(it) }
     }
 
     private fun calculatorTouchDown(event: MotionEvent) {
-        val display = calculatorDisplayRect()
-        calculatorPressedKey = when {
-            calculatorCloseChipRect(display).contains(event.x, event.y) -> -2
-            calculatorDegChipRect(display).contains(event.x, event.y) -> -3
-            else -> calculatorKeyAt(event.x, event.y)
+        val target = calculatorHitTarget(event.x, event.y)
+        calculatorPressedTarget = target
+        calculatorLongPressTriggered = false
+        calculatorScrolling = false
+        calculatorTabScrolling = false
+        calculatorScrollStartY = event.y
+        calculatorScrollStartX = event.x
+        calculatorScrollStartPx = calculatorDrawerScrollPx
+        calculatorTabScrollStartPx = calculatorTabScrollPx
+        if (target is CalculatorPressTarget.DrawerItem &&
+            target.item is CalcDrawerItem.HistoryEntry
+        ) {
+            touchHandler.postDelayed(calculatorLongPress, longPressTimeoutMs)
         }
         performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         invalidate()
     }
 
     private fun calculatorTouchMove(event: MotionEvent) {
-        val display = calculatorDisplayRect()
-        val pressed = when {
-            calculatorCloseChipRect(display).contains(event.x, event.y) -> -2
-            calculatorDegChipRect(display).contains(event.x, event.y) -> -3
-            else -> calculatorKeyAt(event.x, event.y)
+        val geometry = calculatorGeometry() ?: return
+        val target = calculatorPressedTarget
+        val inTabStrip = calculatorState.drawerPage != null &&
+            event.y >= geometry.keypadTop && event.y <= geometry.keypadTop + geometry.tabRowHeight &&
+            event.x >= geometry.contentStart && event.x <= geometry.contentStart + geometry.contentWidth
+        if (inTabStrip && (target is CalculatorPressTarget.Tab || target == null) && !calculatorScrolling) {
+            val dx = event.x - calculatorScrollStartX
+            val dy = event.y - calculatorScrollStartY
+            val slop = ViewConfiguration.get(context).scaledTouchSlop
+            if (!calculatorTabScrolling && abs(dx) > slop && abs(dx) > abs(dy)) {
+                calculatorTabScrolling = true
+                calculatorPressedTarget = null
+                touchHandler.removeCallbacks(calculatorLongPress)
+            }
+            if (calculatorTabScrolling) {
+                calculatorTabScrollPx = (calculatorTabScrollStartPx - dx)
+                    .coerceIn(0f, geometry.maxDrawerTabScroll())
+                invalidate()
+                return
+            }
         }
-        if (pressed != calculatorPressedKey) {
-            calculatorPressedKey = pressed
+        // History page drags scroll the tape (visible alternative to clipped entries).
+        if (calculatorState.drawerPage == CalcDrawerPage.HISTORY &&
+            (target is CalculatorPressTarget.DrawerItem || target == null) &&
+            !calculatorLongPressTriggered
+        ) {
+            val dy = event.y - calculatorScrollStartY
+            if (!calculatorScrolling && abs(dy) > ViewConfiguration.get(context).scaledTouchSlop) {
+                calculatorScrolling = true
+                calculatorPressedTarget = null
+                touchHandler.removeCallbacks(calculatorLongPress)
+            }
+            if (calculatorScrolling) {
+                val items = CalcDrawerContent.items(CalcDrawerPage.HISTORY, calculatorState)
+                calculatorDrawerScrollPx = (calculatorScrollStartPx - dy)
+                    .coerceIn(0f, geometry.maxScroll(items))
+                invalidate()
+                return
+            }
+        }
+        val pressed = calculatorHitTarget(event.x, event.y)
+        if (pressed != target) {
+            calculatorPressedTarget = pressed
+            if (target is CalculatorPressTarget.DrawerItem) {
+                touchHandler.removeCallbacks(calculatorLongPress)
+            }
             invalidate()
         }
     }
 
     private fun calculatorTouchUp(event: MotionEvent) {
-        val pressed = calculatorPressedKey
-        calculatorPressedKey = -1
-        val display = calculatorDisplayRect()
-        when {
-            calculatorCloseChipRect(display).contains(event.x, event.y) &&
-                pressed == -2 -> closeCalculator()
+        touchHandler.removeCallbacks(calculatorLongPress)
+        val target = calculatorPressedTarget
+        calculatorPressedTarget = null
+        if (calculatorTabScrolling) {
+            calculatorTabScrolling = false
+            invalidate()
+            return
+        }
+        if (calculatorScrolling) {
+            calculatorScrolling = false
+            invalidate()
+            return
+        }
+        if (target == null || calculatorLongPressTriggered) {
+            invalidate()
+            return
+        }
+        // Fire only when the finger releases on the same target it pressed.
+        if (calculatorHitTarget(event.x, event.y) != target) {
+            invalidate()
+            return
+        }
+        dispatchCalculatorTarget(target)
+        invalidate()
+    }
 
-            calculatorDegChipRect(display).contains(event.x, event.y) &&
-                pressed == -3 -> {
-                calculatorDegrees = !calculatorDegrees
-                invalidate()
+    private fun calculatorTouchCancel() {
+        touchHandler.removeCallbacks(calculatorLongPress)
+        calculatorPressedTarget = null
+        calculatorScrolling = false
+        calculatorTabScrolling = false
+        calculatorLongPressTriggered = false
+        invalidate()
+    }
+
+    private fun dispatchCalculatorTarget(target: CalculatorPressTarget) {
+        when (target) {
+            is CalculatorPressTarget.Chip -> when (target.chip) {
+                CalculatorGeometry.CalcChip.CLOSE -> closeCalculator()
+                CalculatorGeometry.CalcChip.ANGLE ->
+                    calculatorState = calculatorState.copy(degrees = !calculatorState.degrees)
+                CalculatorGeometry.CalcChip.MEMORY -> calculatorOpenDrawer(CalcDrawerPage.MEMORY)
+                CalculatorGeometry.CalcChip.RADIX -> calculatorOpenDrawer(CalcDrawerPage.PROG)
             }
-
-            pressed == CALC_INSERT_KEY -> {
-                val (resultText, isError) = calculatorLiveResult()
-                if (!isError && resultText.isNotEmpty()) {
-                    inputTarget.sendText(resultText)
-                    calculatorAns = ScientificCalculator.evaluate(
-                        calculatorExpression.toString(),
-                        if (calculatorDegrees) ScientificCalculator.AngleMode.DEGREES
-                        else ScientificCalculator.AngleMode.RADIANS,
-                        calculatorAns
-                    )
-                    closeCalculator()
+            is CalculatorPressTarget.Tab -> {
+                // Tapping the open page's tab closes the drawer (fn behavior).
+                if (calculatorState.drawerPage == target.page) {
+                    calculatorState = calculatorState.copy(drawerPage = null)
+                } else {
+                    calculatorOpenDrawer(target.page)
                 }
             }
-
-            pressed >= 0 -> {
-                applyCalculatorKey(calculatorKeys[pressed])
-                invalidate()
+            is CalculatorPressTarget.Key -> {
+                val (state, effect) = calculatorState.onKey(
+                    target.slot.resolve(calculatorState.shiftLatched)
+                )
+                calculatorState = state
+                handleCalculatorEffect(effect)
+            }
+            is CalculatorPressTarget.DrawerItem -> {
+                val (state, effect) = calculatorState.onDrawerItem(target.page, target.item)
+                calculatorState = state
+                handleCalculatorEffect(effect)
             }
         }
     }
 
-    /** Appends [label]'s token, or handles C / ⌫ / =. */
-    private fun applyCalculatorKey(label: String) {
-        when (label) {
-            "C" -> calculatorExpression.clear()
-            "⌫" -> calculatorBackspace()
-            "=" -> {
-                val (resultText, isError) = calculatorLiveResult()
-                if (!isError && resultText.isNotEmpty()) {
-                    calculatorAns = ScientificCalculator.evaluate(
-                        calculatorExpression.toString(),
-                        if (calculatorDegrees) ScientificCalculator.AngleMode.DEGREES
-                        else ScientificCalculator.AngleMode.RADIANS,
-                        calculatorAns
-                    )
-                }
-            }
-            "sin", "cos", "tan", "ln", "log" -> appendCalculator("$label(")
-            "√" -> appendCalculator("√(")
-            else -> appendCalculator(label)
-        }
+    private fun calculatorOpenDrawer(page: CalcDrawerPage) {
+        calculatorState = calculatorState.copy(drawerPage = page)
+        calculatorDrawerScrollPx = 0f
+        val geometry = calculatorGeometry()
+        if (geometry != null) calculatorTabScrollPx = geometry.revealDrawerTab(page, calculatorTabScrollPx)
     }
 
-    private fun appendCalculator(token: String) {
-        if (calculatorExpression.length + token.length <= CALC_MAX_EXPRESSION_CHARS) {
-            calculatorExpression.append(token)
-        }
-    }
-
-    /** Removes one token: a function call opener, "ans", or a single character. */
-    private fun calculatorBackspace() {
-        val text = calculatorExpression.toString()
-        val functionToken = FUNCTION_TOKENS.lastOrNull { text.endsWith(it) }
-        when {
-            functionToken != null -> calculatorExpression.setLength(text.length - functionToken.length)
-            text.endsWith("ans") -> calculatorExpression.setLength(text.length - 3)
-            text.isNotEmpty() -> calculatorExpression.setLength(text.length - 1)
+    private fun handleCalculatorEffect(effect: CalcEffect?) {
+        if (effect is CalcEffect.InsertAndClose) {
+            inputTarget.sendText(effect.text)
+            closeCalculator()
         }
     }
 
     private fun drawCalculatorPanel(canvas: Canvas) {
+        val geometry = calculatorGeometry() ?: return
         keyPaint.color = panelBgColor
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), keyPaint)
+        drawCalculatorDisplay(canvas, geometry)
+        if (calculatorState.drawerPage != null) {
+            drawCalculatorDrawer(canvas, geometry)
+        } else {
+            drawCalculatorKeypad(canvas, geometry)
+        }
+    }
 
-        val display = calculatorDisplayRect()
-        val displayRadius = CALC_DISPLAY_RADIUS_DP * density
+    private fun drawCalculatorDisplay(canvas: Canvas, geometry: CalculatorGeometry) {
+        val display = geometry.displayRect()
+        val radius = CALC_DISPLAY_RADIUS_DP * density
         keyPaint.color = panelSurfaceColor
-        canvas.drawRoundRect(display, displayRadius, displayRadius, keyPaint)
-
-        // Close chip ("✕") and angle-mode chip sit left inside the display block.
-        val closeRect = calculatorCloseChipRect(display)
-        keyPaint.color = keyboardColor
-        canvas.drawCircle(closeRect.centerX(), closeRect.centerY(), closeRect.width() / 2f, keyPaint)
-        textPaint.color = panelSecondaryColor
-        textPaint.textSize = CALC_CHIP_TEXT_SP * density
-        canvas.drawText("✕", closeRect.centerX(), closeRect.centerY() + CALC_CHIP_TEXT_SP * density * 0.36f, textPaint)
-
-        val degRect = calculatorDegChipRect(display)
-        keyPaint.color = keyboardColor
-        canvas.drawRoundRect(degRect, degRect.height() / 2f, degRect.height() / 2f, keyPaint)
-        canvas.drawText(
-            if (calculatorDegrees) "DEG" else "RAD",
-            degRect.centerX(),
-            degRect.centerY() + CALC_CHIP_TEXT_SP * density * 0.36f,
-            textPaint
+        canvas.drawRoundRect(
+            display.left, display.top, display.right, display.bottom,
+            radius, radius, keyPaint
         )
 
-        val (resultText, isError) = calculatorLiveResult()
-        val exprText = calculatorExpression.toString()
-        if (exprText.isNotEmpty()) {
+        // Chip row: ✕ · DEG/RAD · M (when set) · base (when ≠ DEC).
+        val chips = geometry.displayChips(
+            memoryVisible = calculatorState.isMemorySet,
+            radixVisible = calculatorState.radix != 10
+        )
+        textPaint.textSize = CALC_CHIP_TEXT_SP * density
+        for ((chip, rect) in chips) {
+            keyPaint.color = keyboardColor
+            canvas.drawRoundRect(
+                rect.left, rect.top, rect.right, rect.bottom,
+                rect.height / 2f, rect.height / 2f, keyPaint
+            )
+            textPaint.color = panelSecondaryColor
+            val label = when (chip) {
+                CalculatorGeometry.CalcChip.CLOSE -> "✕"
+                CalculatorGeometry.CalcChip.ANGLE -> if (calculatorState.degrees) "DEG" else "RAD"
+                CalculatorGeometry.CalcChip.MEMORY -> "M"
+                CalculatorGeometry.CalcChip.RADIX -> radixLabel(calculatorState.radix)
+            }
+            canvas.drawText(
+                label,
+                rect.centerX,
+                rect.centerY + CALC_CHIP_TEXT_SP * density * 0.36f,
+                textPaint
+            )
+        }
+
+        // Expression line with error caret (docs/25: caret at the offending character).
+        // After `=` the expression holds the result itself, so it renders once, big —
+        // never as a duplicate small line over the live preview.
+        val expr = calculatorState.expression
+        val error = calculatorState.error
+        val afterEquals = calculatorState.awaitingNewNumber && expr.isNotEmpty()
+        val pad = CALC_DISPLAY_PAD_DP * density
+        textPaint.textAlign = Paint.Align.RIGHT
+        if (expr.isNotEmpty() && !afterEquals) {
             textPaint.color = panelSecondaryColor
             textPaint.textSize = CALC_EXPR_TEXT_SP * density
-            textPaint.textAlign = Paint.Align.RIGHT
             canvas.save()
-            canvas.clipRect(display)
-            canvas.drawText(exprText, display.right - CALC_DISPLAY_PAD_DP * density, display.top + CALC_EXPR_BASELINE_DP * density, textPaint)
+            canvas.clipRect(display.left, display.top, display.right, display.bottom)
+            canvas.drawText(expr, display.right - pad, display.top + CALC_EXPR_BASELINE_DP * density, textPaint)
             canvas.restore()
         }
-        if (resultText.isNotEmpty()) {
-            textPaint.color = if (isError) dangerColor else panelTextColor
-            textPaint.textSize = CALC_RESULT_TEXT_SP * density
-            textPaint.isFakeBoldText = !isError
-            textPaint.textAlign = Paint.Align.RIGHT
+        if (error != null) {
+            textPaint.color = dangerColor
+            val errorLabel = calculatorErrorLabel(error.code)
+            textPaint.textSize = (
+                fitCalculatorLabelSp(
+                    errorLabel,
+                    display.width - pad * 2f,
+                    CALC_ERROR_TEXT_SP.toDouble(),
+                    0f
+                ) * density
+                ).toFloat()
             canvas.save()
-            canvas.clipRect(display)
-            canvas.drawText(resultText, display.right - CALC_DISPLAY_PAD_DP * density, display.top + CALC_RESULT_BASELINE_DP * density, textPaint)
+            canvas.clipRect(display.left, display.top, display.right, display.bottom)
+            canvas.drawText(errorLabel, display.right - pad, display.top + CALC_RESULT_BASELINE_DP * density, textPaint)
             canvas.restore()
-            textPaint.isFakeBoldText = false
+            if (error.position in expr.indices) {
+                textPaint.textSize = CALC_EXPR_TEXT_SP * density
+                val prefixWidth = textPaint.measureText(expr.substring(0, error.position))
+                val charWidth = textPaint.measureText(expr, error.position, error.position + 1)
+                val full = textPaint.measureText(expr)
+                val caretX = display.right - pad - full + prefixWidth + charWidth / 2f
+                textPaint.color = dangerColor
+                canvas.drawText("^", caretX, display.top + CALC_EXPR_BASELINE_DP * density + CALC_EXPR_TEXT_SP * density * 1.05f, textPaint)
+            }
+        } else {
+            val resultText = if (afterEquals) expr else calculatorState.format(calculatorState.liveResult().value)
+            if (resultText != null) {
+                textPaint.color = panelTextColor
+                textPaint.textSize = CALC_RESULT_TEXT_SP * density
+                textPaint.isFakeBoldText = true
+                canvas.save()
+                canvas.clipRect(display.left, display.top, display.right, display.bottom)
+                canvas.drawText(resultText, display.right - pad, display.top + CALC_RESULT_BASELINE_DP * density, textPaint)
+                canvas.restore()
+                textPaint.isFakeBoldText = false
+            }
+        }
+        textPaint.textAlign = Paint.Align.CENTER
+    }
+
+    private fun calculatorErrorLabel(code: CalculatorEngine.ErrorCode): String = context.getString(
+        when (code) {
+            CalculatorEngine.ErrorCode.SYNTAX -> R.string.calculator_error_syntax
+            CalculatorEngine.ErrorCode.UNKNOWN_TOKEN -> R.string.calculator_error_unknown_token
+            CalculatorEngine.ErrorCode.DOMAIN -> R.string.calculator_error_domain
+            CalculatorEngine.ErrorCode.DIVIDE_BY_ZERO -> R.string.calculator_error_divide_by_zero
+            CalculatorEngine.ErrorCode.OVERFLOW -> R.string.calculator_error_overflow
+            CalculatorEngine.ErrorCode.UNDERFLOW -> R.string.calculator_error_underflow
+            CalculatorEngine.ErrorCode.NEEDS_REAL -> R.string.calculator_error_needs_real
+            CalculatorEngine.ErrorCode.ARGUMENT -> R.string.calculator_error_argument
+        }
+    )
+
+    private fun radixLabel(radix: Int): String = when (radix) {
+        16 -> "HEX"
+        2 -> "BIN"
+        8 -> "OCT"
+        else -> "DEC"
+    }
+
+    private fun drawCalculatorKeypad(canvas: Canvas, geometry: CalculatorGeometry) {
+        val shift = calculatorState.shiftLatched
+        val rects = geometry.keyRects(shift)
+        for ((slot, rect) in rects) {
+            if (shift && slot.shiftSwap != null) continue // the swap key covers this slot
+            val id = slot.resolve(shift)
+            val pressed = (calculatorPressedTarget as? CalculatorPressTarget.Key)?.slot == slot
+            drawCalculatorKey(canvas, rect, id, pressed)
+        }
+    }
+
+    private fun drawCalculatorKey(canvas: Canvas, rect: CalcRect, id: CalcKeyId, pressed: Boolean) {
+        val accent = pressed || id.style == CalcKeyStyle.ACCENT ||
+            (id == CalcKeyId.SHIFT && calculatorState.shiftLatched)
+        val background = if (accent) accentColor else null
+        val glyph: KeyGlyph? = when {
+            id == CalcKeyId.ENTER -> KeyGlyph.RETURN
+            id == CalcKeyId.BACKSPACE -> KeyGlyph.BACKSPACE
+            id == CalcKeyId.SHIFT ->
+                if (calculatorState.shiftLatched) KeyGlyph.SHIFT_FILLED else KeyGlyph.SHIFT
+            else -> null
+        }
+        if (glyph != null) {
+            drawKey(
+                canvas = canvas,
+                left = rect.left,
+                top = rect.top,
+                keyWidth = rect.width,
+                keyHeight = rect.height,
+                label = "",
+                function = id.style != CalcKeyStyle.NUMPAD,
+                customBgColor = background,
+                customTextColor = if (accent) onAccentColor else panelTextColor
+            )
+            keyGlyphPainter.draw(
+                canvas,
+                glyph,
+                rect.centerX,
+                rect.centerY,
+                minOf(rect.height * 0.5f, rect.width * 0.34f),
+                if (accent) onAccentColor else panelTextColor
+            )
+        } else {
+            drawKey(
+                canvas = canvas,
+                left = rect.left,
+                top = rect.top,
+                keyWidth = rect.width,
+                keyHeight = rect.height,
+                label = id.label,
+                function = id.style != CalcKeyStyle.NUMPAD,
+                labelTextSizeSp = calculatorKeyTextSp(id, rect.width),
+                customBgColor = background,
+                customTextColor = if (accent) onAccentColor else panelTextColor
+            )
+        }
+    }
+
+    /**
+     * Legend size hierarchy (docs/18 §12.0): digits largest, word keys smaller, and any
+     * legend shrinks further until it fits inside its key — labels never collide with
+     * their neighbours on narrow screens.
+     */
+    private fun calculatorKeyTextSp(id: CalcKeyId, keyWidthPx: Float): Double {
+        val preferred = when {
+            id.style == CalcKeyStyle.NUMPAD -> CALC_NUMPAD_TEXT_SP
+            id.label.length >= 3 -> CALC_SMALL_KEY_TEXT_SP
+            else -> CALC_KEY_TEXT_SP_D
+        }
+        return fitCalculatorLabelSp(id.label, keyWidthPx, preferred, (CALC_KEY_LEGEND_INSET_DP * density).toFloat())
+    }
+
+    private fun fitCalculatorLabelSp(label: String, widthPx: Float, preferredSp: Double, insetPx: Float): Double {
+        var sp = preferredSp
+        textPaint.textSize = (sp * density).toFloat()
+        val maxWidth = widthPx - insetPx
+        while (sp > CALC_MIN_LEGEND_SP && textPaint.measureText(label) > maxWidth) {
+            sp -= 1.0
+            textPaint.textSize = (sp * density).toFloat()
+        }
+        return sp
+    }
+
+    private fun drawCalculatorDrawer(canvas: Canvas, geometry: CalculatorGeometry) {
+        val page = calculatorState.drawerPage ?: return
+        // Tab row.
+        val tabs = geometry.drawerTabRects(calculatorTabScrollPx)
+        canvas.save()
+        canvas.clipRect(
+            geometry.contentStart,
+            geometry.keypadTop,
+            geometry.contentStart + geometry.contentWidth,
+            geometry.keypadTop + geometry.tabRowHeight
+        )
+        for ((tabPage, rect) in tabs) {
+            if (rect.right <= geometry.contentStart || rect.left >= geometry.contentStart + geometry.contentWidth) continue
+            val active = tabPage == page
+            val pressed = calculatorPressedTarget == CalculatorPressTarget.Tab(tabPage)
+            keyPaint.color = if (active || pressed) accentColor else keyboardColor
+            canvas.drawRoundRect(
+                rect.left, rect.top, rect.right, rect.bottom,
+                rect.height / 2f, rect.height / 2f, keyPaint
+            )
+            textPaint.color = if (active || pressed) onAccentColor else panelSecondaryColor
             textPaint.textAlign = Paint.Align.CENTER
+            textPaint.textSize = (fitCalculatorLabelSp(tabPage.label, rect.width, CALC_CHIP_TEXT_SP.toDouble(), 6f * density) * density).toFloat()
+            canvas.drawText(
+                tabPage.label,
+                rect.centerX,
+                rect.centerY + CALC_CHIP_TEXT_SP * density * 0.36f,
+                textPaint
+            )
         }
-
-        // Keypad: 6 × 6 grid; the insert key spans the last row's right four columns.
-        for (index in calculatorKeys.indices) {
-            if (index / CALC_COLS == 5 && index % CALC_COLS >= 2) continue
-            drawCalculatorKey(canvas, index, calculatorKeys[index])
+        canvas.restore()
+        // Page content, clipped to the drawer area.
+        val items = CalcDrawerContent.items(page, calculatorState)
+        val fullWidth = page == CalcDrawerPage.HISTORY
+        val contentTop = geometry.drawerContentTop()
+        val contentBottom = geometry.keypadBottom
+        canvas.save()
+        canvas.clipRect(0f, contentTop, width.toFloat(), contentBottom)
+        for ((item, rect) in geometry.drawerGridRects(items, calculatorDrawerScrollPx, fullWidth)) {
+            val pressedTarget = calculatorPressedTarget as? CalculatorPressTarget.DrawerItem
+            val pressed = pressedTarget?.item == item && pressedTarget?.page == page
+            when (item) {
+                is CalcDrawerItem.Info -> {
+                    textPaint.color = panelSecondaryColor
+                    textPaint.textAlign = Paint.Align.LEFT
+                    textPaint.textSize = (fitCalculatorLabelSp(item.label, rect.width - CALC_DISPLAY_PAD_DP * density, CALC_CHIP_TEXT_SP.toDouble(), 0f) * density).toFloat()
+                    canvas.drawText(
+                        item.label,
+                        rect.left + CALC_DISPLAY_PAD_DP * density,
+                        rect.centerY + CALC_CHIP_TEXT_SP * density * 0.36f,
+                        textPaint
+                    )
+                    textPaint.textAlign = Paint.Align.CENTER
+                }
+                is CalcDrawerItem.HistoryEntry -> {
+                    keyPaint.color = if (pressed) accentColor else panelSurfaceColor
+                    canvas.drawRoundRect(
+                        rect.left, rect.top, rect.right, rect.bottom,
+                        CALC_DRAWER_ROW_RADIUS_DP * density, CALC_DRAWER_ROW_RADIUS_DP * density, keyPaint
+                    )
+                    textPaint.color = if (pressed) onAccentColor else panelTextColor
+                    textPaint.textSize = CALC_EXPR_TEXT_SP * density
+                    textPaint.textAlign = Paint.Align.LEFT
+                    canvas.save()
+                    canvas.clipRect(rect.left, rect.top, rect.right, rect.bottom)
+                    canvas.drawText(
+                        item.label,
+                        rect.left + CALC_DISPLAY_PAD_DP * density,
+                        rect.centerY + CALC_EXPR_TEXT_SP * density * 0.36f,
+                        textPaint
+                    )
+                    canvas.restore()
+                    textPaint.textAlign = Paint.Align.CENTER
+                }
+                else -> {
+                    drawKey(
+                        canvas = canvas,
+                        left = rect.left,
+                        top = rect.top,
+                        keyWidth = rect.width,
+                        keyHeight = rect.height,
+                        label = calculatorDrawerLabel(item),
+                        function = true,
+                        labelTextSizeSp = fitCalculatorLabelSp(calculatorDrawerLabel(item), rect.width, CALC_DRAWER_KEY_TEXT_SP.toDouble(), (CALC_KEY_LEGEND_INSET_DP * density).toFloat()),
+                        customBgColor = if (pressed) accentColor else null,
+                        customTextColor = if (pressed) onAccentColor else panelTextColor
+                    )
+                }
+            }
         }
-        drawCalculatorInsertKey(canvas)
+        canvas.restore()
     }
 
-    private fun drawCalculatorKey(canvas: Canvas, index: Int, label: String) {
-        val rect = calculatorKeyRect(index)
-        val pressed = index == calculatorPressedKey
-        val isAccent = label == "="
-        drawKey(
-            canvas = canvas,
-            left = rect.left,
-            top = rect.top,
-            keyWidth = rect.width(),
-            keyHeight = rect.height(),
-            label = label,
-            function = true,
-            labelTextSizeSp = CALC_KEY_TEXT_SP,
-            customBgColor = when {
-                pressed -> accentColor
-                isAccent -> accentColor
-                else -> null
-            },
-            customTextColor = if (pressed || isAccent) onAccentColor else panelTextColor
-        )
-    }
-
-    private fun drawCalculatorInsertKey(canvas: Canvas) {
-        val rect = calculatorKeyRect(CALC_INSERT_KEY)
-        val pressed = calculatorPressedKey == CALC_INSERT_KEY
-        drawKey(
-            canvas = canvas,
-            left = rect.left,
-            top = rect.top,
-            keyWidth = rect.width(),
-            keyHeight = rect.height(),
-            label = "",
-            function = true,
-            customBgColor = if (pressed) onAccentColor else panelTextColor
-        )
-        keyGlyphPainter.draw(
-            canvas,
-            KeyGlyph.RETURN,
-            rect.centerX(),
-            rect.centerY(),
-            minOf(rect.height() * 0.5f, rect.width() * 0.3f),
-            if (pressed) accentColor else panelBgColor
-        )
+    private fun calculatorDrawerLabel(item: CalcDrawerItem): String = when (item) {
+        is CalcDrawerItem.Token -> item.label
+        is CalcDrawerItem.MemoryAction -> item.label
+        is CalcDrawerItem.AngleChip -> if (calculatorState.degrees) "RAD" else "DEG"
+        is CalcDrawerItem.BaseChip -> item.label
+        is CalcDrawerItem.DisplayFormChip -> item.label
+        is CalcDrawerItem.PrecisionChip -> item.label
+        is CalcDrawerItem.RoundingChip -> item.label
+        CalcDrawerItem.SdChip -> "S⇄"
+        is CalcDrawerItem.Info -> item.label
+        is CalcDrawerItem.HistoryEntry -> item.label
     }
 
     private fun drawRowBackground(canvas: Canvas, top: Float, height: Float, color: Int) {
@@ -2493,25 +2763,31 @@ class KeyboardView(
         /** Spacebar language-indicator size (subtle, per CR-0004). */
         const val SPACEBAR_LABEL_SP = 13f
 
-        /** Scientific calculator panel metrics (TL01/MF01). */
-        const val CALC_COLS = 6
-        const val CALC_ROWS = 6
-        const val CALC_INSERT_KEY = 100
+        /** Bimanual calculator panel metrics (CR-0005, docs/18 §12). */
         const val CALC_DISPLAY_TOP_DP = 6
-        const val CALC_DISPLAY_HEIGHT_DP = 50
+        const val CALC_DISPLAY_HEIGHT_DP = 54
         const val CALC_DISPLAY_RADIUS_DP = 14
         const val CALC_DISPLAY_PAD_DP = 12
-        const val CALC_EXPR_BASELINE_DP = 18
-        const val CALC_RESULT_BASELINE_DP = 44
-        const val CALC_KEYPAD_GAP_DP = 6
+        const val CALC_EXPR_BASELINE_DP = 20
+        const val CALC_RESULT_BASELINE_DP = 47
+        const val CALC_KEYPAD_GAP_DP = 5
         const val CALC_PADDING_DP = 8
         const val CALC_CHIP_SIZE_DP = 30
         const val CALC_CHIP_GAP_DP = 6
-        const val CALC_DEG_CHIP_WIDTH_DP = 52
         const val CALC_CHIP_TEXT_SP = 11f
-        const val CALC_KEY_TEXT_SP = 15.0
         const val CALC_EXPR_TEXT_SP = 15f
         const val CALC_RESULT_TEXT_SP = 26f
+        const val CALC_ERROR_TEXT_SP = 13f
+        const val CALC_MIN_KEYPAD_HEIGHT_DP = 160f
+        const val CALC_NUMPAD_TEXT_SP = 22.0
+        const val CALC_SMALL_KEY_TEXT_SP = 16.0
+
+        /** Legend fitting: horizontal padding kept inside the key, smallest allowed size. */
+        const val CALC_KEY_LEGEND_INSET_DP = 10.0
+        const val CALC_MIN_LEGEND_SP = 11.0
+        const val CALC_KEY_TEXT_SP_D = 20.0
+        const val CALC_DRAWER_KEY_TEXT_SP = 17.0
+        const val CALC_DRAWER_ROW_RADIUS_DP = 12
         const val CALC_MAX_EXPRESSION_CHARS = 120
     }
 }

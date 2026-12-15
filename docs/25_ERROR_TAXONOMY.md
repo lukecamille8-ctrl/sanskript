@@ -14,7 +14,13 @@ Principle: every error has a **cause code**, a **plain-language message** (local
 | `PERMISSION_DENIED` | mic/camera/location/contacts/call not granted | "<Feature> needs <permission> to work." | Open rationale sheet → system prompt; "Not now" |
 | `PERMISSION_PERMANENTLY_DENIED` | user selected "Don't ask again" | "<Feature> is off. Turn it on in system settings." | Deep-link to app's system permission screen |
 | `NO_RESULT` | search/dictionary/currency pair not found | "No result for '<query>'." | Suggest alternatives; edit query |
-| `AMBIGUOUS_INPUT` | calculator parse error, malformed expression | "Can't read that. Check near '<caret>'." | Caret positioned at the error |
+| `AMBIGUOUS_INPUT` | calculator parse error, malformed expression (engine codes `SYNTAX`/`UNKNOWN_TOKEN`; domain/div-zero/overflow map to `NOT_POSSIBLE`) | "Can't read that. Check near '<caret>'." (keypad panel: "Can't evaluate" + `^` caret under the offending character) | Caret positioned at the error |
+| `CALC_DOMAIN` | undefined operation, no root in bracket, singular matrix/system, invalid IRR range | "That operation has no real solution for these values." | Keep the expression; edit the function or bounds; caret points to the function when available |
+| `CALC_DIVIDE_BY_ZERO` | divisor or financial period count is zero | "Division by zero." | Edit the divisor or period count |
+| `CALC_OVERFLOW` | result exceeds the supported magnitude or finite 34-digit range | "Result is too large." | Reduce the input magnitude or expression |
+| `CALC_UNDERFLOW` | floating approximation would collapse a non-zero result to zero | "Result is too small to represent." | Use a smaller exponent or increase precision only when the operation supports it |
+| `CALC_ARGUMENT` | vector/matrix shape mismatch, non-square determinant, dimensionally mismatched units, invalid function arity | "These values do not fit this operation." | Review dimensions, argument order, and function help |
+| `CALC_UNKNOWN_UNIT` | unit name is not in the local conversion table | "That unit is not supported." | Choose a listed unit name; caret points to the unknown unit |
 | `AUTH_REQUIRED` | sync/cloud-AI needs sign-in | "Sign in to use this." | Open account screen |
 | `AUTH_EXPIRED` | token refresh failed | "Signed out — please sign in again." | Sign-in flow; local data preserved |
 | `AUTH_COLLISION` | FirebaseAuthUserCollisionException | "This email already has an account. Sign in with <existing provider> to link." | Guided link flow (21§4) |

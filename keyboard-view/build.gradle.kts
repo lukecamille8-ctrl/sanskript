@@ -21,5 +21,6 @@ dependencies {
     implementation(project(":ime"))
     implementation(project(":keyboard-layouts"))
     implementation(project(":theme"))
+    implementation(project(":engine-math"))
     testImplementation(libs.junit)
 }
