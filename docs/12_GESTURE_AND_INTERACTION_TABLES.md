@@ -33,7 +33,7 @@ All distances in **dp**, times in **ms**. Values are starting points to be tuned
 | Space | ✔ space | ✔ Smart Menu (no move) | ○ language next | ○ language prev | ✔ trackpad ← | ✔ trackpad → | ✔ ". " | — |
 | Period | ✔ . | ✔ 8-punct popup | ✔ ? | — | — | ✔ onto Space = punct+space+cap | — | — |
 | Comma | ✔ , | ✔ 10 recent emoji | ○ ; | — | — | ✔ onto Space | — | — |
-| Enter | ✔ IME action | ✔ menu | ✔ newline | ✔ hide keyboard | — | — | — | — |
+| Enter | ✔ IME action | ✔ menu | ✔ newline | ✔ hide keyboard | — | — | Shift = newline (D-53) | — |
 | 123 | ✔ layer | ✔ lock layer | — | — | — | — | — | — |
 | ☺ Hub | ✔ open Hub | ✔ keyboard/language picker | — | — | — | — | — | — |
 | Arrows | ✔ ±1 | ✔ repeat→word | — | — | — | — | — | Shift-held: select |
@@ -78,6 +78,7 @@ Prompt bar auto-collapse idle 3s (empty field; 1–15s or off); expand 160ms; pa
 | Row collapses while a popup from that row is open | Popup closes first (handle strip ignores taps while a popup/menu is open) |
 | Rapid repeated taps on Delete (not hold) | Each tap deletes exactly one grapheme cluster; no acceleration triggers from taps alone |
 | Shift armed (Command mode) then user taps a non-letter key (e.g., Enter) | Command mode exits cleanly; Enter behaves normally (never double-fires) |
+| Shift one-shot or caps lock armed then user taps Enter | Shift+Enter = plain newline, never submits (D-53); one-shot is consumed, caps lock persists |
 | Glide-delete released exactly at the origin (no net movement) | No deletion; equivalent to a cancelled gesture, not a 1-char delete |
 | S-Panel handle drag exceeds max/min height | Clamps with a soft rubber-band visual (8dp max overscroll), snaps back |
 | System back gesture (edge swipe) vs a custom edge feature | System gesture always wins inside the reserved 16dp edge margin (12§1); custom gestures never start there |

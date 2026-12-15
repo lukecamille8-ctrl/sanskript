@@ -32,6 +32,12 @@ interface InputTarget {
     /** Performs the active editor's Enter action. */
     fun commitEnter(): Boolean
 
+    /**
+     * Executes the resolved Enter action ([EnterAction]) for the active editor.
+     * Default delegates to [commitEnter] so existing fakes keep their behavior.
+     */
+    fun performEnter(action: EnterAction): Boolean = commitEnter()
+
     /** Commits one space to the active editor. */
     fun commitSpace(): Boolean
 
@@ -76,11 +82,12 @@ interface InputTarget {
  * Adapts the active Android input connection to [InputTarget].
  *
  * @param inputConnection Provides the current editor connection.
- * @param enterAction Performs the active editor action, returning false when a newline should be inserted.
+ * @param enterAction Legacy fallback used only by [InputTarget.commitEnter]; the
+ *   spec'd path is [InputTarget.performEnter], which needs no service access.
  */
 class InputConnectionTarget(
     private val inputConnection: () -> android.view.inputmethod.InputConnection?,
-    private val enterAction: () -> Boolean,
+    private val enterAction: () -> Boolean = { false },
 ) : InputTarget {
     override fun sendText(text: String): Boolean =
         inputConnection()?.commitText(text, 1) ?: false
@@ -101,6 +108,46 @@ class InputConnectionTarget(
 
     override fun commitEnter(): Boolean =
         enterAction() || sendText("\n")
+
+    /**
+     * Executes exactly one Enter action against the editor (spec: no duplicate
+     * submissions, no text loss):
+     * - NEWLINE commits `"\n"` (supports consecutive newlines; cursor moves after it);
+     * - editor actions finish composing first, then `performEditorAction` fires the
+     *   action the host configured — never a second, inferred one;
+     * - KEY_EVENT sends a real `KEYCODE_ENTER` down/up pair and lets the editor decide.
+     */
+    override fun performEnter(action: EnterAction): Boolean {
+        val conn = inputConnection() ?: return false
+        return when (action) {
+            EnterAction.NEWLINE -> conn.commitText("\n", 1)
+            EnterAction.SEND,
+            EnterAction.SEARCH,
+            EnterAction.DONE,
+            EnterAction.NEXT,
+            EnterAction.GO,
+            EnterAction.PREVIOUS -> {
+                conn.finishComposingText()
+                conn.performEditorAction(action.editorActionId())
+            }
+            EnterAction.KEY_EVENT -> {
+                conn.finishComposingText()
+                val down = conn.sendKeyEvent(
+                    android.view.KeyEvent(
+                        android.view.KeyEvent.ACTION_DOWN,
+                        android.view.KeyEvent.KEYCODE_ENTER
+                    )
+                )
+                val up = conn.sendKeyEvent(
+                    android.view.KeyEvent(
+                        android.view.KeyEvent.ACTION_UP,
+                        android.view.KeyEvent.KEYCODE_ENTER
+                    )
+                )
+                down || up
+            }
+        }
+    }
 
     override fun commitSpace(): Boolean = sendText(" ")
 
@@ -128,4 +175,16 @@ class InputConnectionTarget(
 
     override fun getTextBeforeCursor(n: Int): String? =
         inputConnection()?.getTextBeforeCursor(n, 0)?.toString()
+}
+
+/** Maps an [EnterAction] to its `EditorInfo` action id (KEY_EVENT has none). */
+fun EnterAction.editorActionId(): Int = when (this) {
+    EnterAction.SEND -> android.view.inputmethod.EditorInfo.IME_ACTION_SEND
+    EnterAction.SEARCH -> android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+    EnterAction.DONE -> android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+    EnterAction.NEXT -> android.view.inputmethod.EditorInfo.IME_ACTION_NEXT
+    EnterAction.GO -> android.view.inputmethod.EditorInfo.IME_ACTION_GO
+    EnterAction.PREVIOUS -> android.view.inputmethod.EditorInfo.IME_ACTION_PREVIOUS
+    EnterAction.NEWLINE, EnterAction.KEY_EVENT ->
+        android.view.inputmethod.EditorInfo.IME_ACTION_NONE
 }

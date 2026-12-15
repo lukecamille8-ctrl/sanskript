@@ -486,6 +486,7 @@ class KeyboardView(
     private val layout: KeyboardLayout,
     private val inputTarget: InputTarget,
     private val onShowImePicker: () -> Unit,
+    private val onDismissKeyboard: () -> Unit = {},
     private var preset: KeyboardPreset = KeyboardPreset.BALANCED
 ) : View(context) {
     private val toolbarPainter = ToolbarIconPainter()
@@ -501,13 +502,33 @@ class KeyboardView(
     private val functionColor = ColorUtils.toArgbInt(tokens.colors.functionKeyBackground)
     private val keyboardColor = ColorUtils.toArgbInt(tokens.colors.keyboardBackground)
     private val toolbarColor = ColorUtils.toArgbInt(tokens.colors.toolbarBackground)
-    private val suggestionColor = ColorUtils.toArgbInt(tokens.colors.suggestionBackground)
     private val suggestionTextColor = ColorUtils.toArgbInt(tokens.colors.suggestionText)
     var currentSuggestions: List<String> = listOf("the", "and", "to", "a", "of", "in", "is", "it", "you", "that", "he", "was", "for", "on", "are")
     private var suggestionScrollX: Float = 0f
     private var suggestionTouchDownX: Float = 0f
     private var suggestionScrollXAtDown: Float = 0f
     private var isDraggingSuggestions: Boolean = false
+
+    /**
+     * Enter action resolved from the active editor's `EditorInfo` (owner brief §4.5:
+     * the key's mark follows the IME action). The IME pushes it on every field change.
+     */
+    var enterAction: app.sanskript.ime.EnterAction = app.sanskript.ime.EnterAction.KEY_EVENT
+        private set
+
+    /** Pushes the Enter action resolved for the newly focused editor. */
+    fun setEnterAction(action: app.sanskript.ime.EnterAction) {
+        if (enterAction == action) return
+        enterAction = action
+        invalidate()
+    }
+
+    // --- Enter long-press menu (vertical glide-select list, docs/18 §8) ----------------
+    private var enterMenuShowing = false
+    private var enterMenuItems: List<EnterMenuItem> = emptyList()
+    private var enterMenuSelectedIndex = -1
+    private var enterMenuShowAnimationStartMs = 0L
+    private var enterSwipeConsumed = false
 
     fun setSuggestions(suggestions: List<String>) {
         currentSuggestions = suggestions
@@ -630,8 +651,25 @@ class KeyboardView(
     private var pressedHitIndex: Int = -1
 
     private val keyLongPressRunnable = Runnable {
-        val keyId = pressedKeyId ?: return@Runnable
         if (touchDownRow < 0) return@Runnable
+
+        // Enter long-press opens the contextual action menu (owner brief §4.5, G07):
+        // a vertical glide-select list of only the actions valid for this editor.
+        if (touchDownRow == 7 && pressedBottomKeyIndex == 6) {
+            val items = EnterMenuBuilder.build(enterAction)
+            if (items.isEmpty()) return@Runnable
+            longPressTriggered = true
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            enterMenuItems = items
+            // No option pre-selected: a plain release without sliding cancels.
+            enterMenuSelectedIndex = -1
+            enterMenuShowing = true
+            enterMenuShowAnimationStartMs = android.os.SystemClock.uptimeMillis()
+            invalidate()
+            return@Runnable
+        }
+
+        val keyId = pressedKeyId ?: return@Runnable
 
         val layoutAlternatives = mutableListOf<String>()
         if (touchDownRow in 4..6 && pressedHitIndex >= 0) {
@@ -669,6 +707,7 @@ class KeyboardView(
 
     fun dismissPopup() {
         popupManager.dismiss()
+        dismissEnterMenu()
         longPressTriggered = false
         invalidate()
     }
@@ -758,6 +797,7 @@ class KeyboardView(
             visibleIndex++
         }
         drawLongPressPopup(canvas)
+        drawEnterMenu(canvas)
     }
 
     /** Geometry of the long-press popup, shared by drawing and slide-selection. */
@@ -949,6 +989,221 @@ class KeyboardView(
         }
     }
 
+    // --- Enter long-press menu (vertical glide-select, docs/18 §8) ---------------------
+
+    /**
+     * Rect of the Enter key in view coordinates, shared by menu anchoring and the
+     * swipe handler; derived from the same weight math as [drawBottomRow] so the
+     * menu always sits exactly above the drawn key.
+     */
+    private fun enterKeyRect(): android.graphics.RectF {
+        val gap = (measurement.keySpacingDp * density).toFloat()
+        val startX = (measurement.contentStartDp * density).toFloat()
+        val contentWidth = (measurement.contentWidthDp * density).toFloat()
+        val unitWidth = (contentWidth - (bottomLabels.size - 1) * gap) / bottomWeightTotal
+        val unitLeft = { index: Int ->
+            var left = startX
+            for (i in 0 until index) left += bottomRowWeights[i] * unitWidth + gap
+            left
+        }
+        val top = (measurement.rowTopsDp[7] * density).toFloat()
+        val height = (measurement.rowHeightsDp[7] * density).toFloat()
+        return android.graphics.RectF(
+            unitLeft(6),
+            top,
+            unitLeft(6) + bottomRowWeights[6] * unitWidth,
+            top + height
+        )
+    }
+
+    /** Vertical menu frame: one 48dp icon row per action, anchored above the Enter key. */
+    private fun enterMenuFrame(): PopupFrame {
+        val densityPx = density
+        val itemWidthPx = minOf(
+            ENTER_MENU_ITEM_WIDTH_DP * densityPx,
+            (measurement.contentWidthDp * densityPx).toFloat()
+        )
+        val itemHeightPx = ENTER_MENU_ITEM_HEIGHT_DP * densityPx
+        val itemGapPx = POPUP_ITEM_GAP_DP * densityPx
+        val paddingPx = ENTER_MENU_PADDING_DP * densityPx
+        val rows = enterMenuItems.size
+        val popupWidth = itemWidthPx + 2 * paddingPx
+        val popupHeight = rows * itemHeightPx + (rows - 1) * itemGapPx + 2 * paddingPx
+
+        val key = enterKeyRect()
+        val keyCenterX = key.centerX()
+        val keyboardCenterX = width / 2f
+        var popupLeft = keyCenterX - popupWidth / 2f
+        val margin = 8f * densityPx
+        val maxRight = width.toFloat() - margin
+        popupLeft = popupLeft.coerceIn(margin, max(margin, maxRight - popupWidth))
+
+        var popupTop = key.top - popupHeight - 10f * densityPx
+        if (popupTop < margin) {
+            popupTop = key.bottom + 10f * densityPx
+        }
+        return PopupFrame(
+            left = popupLeft,
+            top = popupTop,
+            width = popupWidth,
+            height = popupHeight,
+            cols = 1,
+            rows = rows,
+            itemWidthPx = itemWidthPx,
+            itemHeightPx = itemHeightPx,
+            paddingPx = paddingPx
+        )
+    }
+
+    /** Icon for a menu item; SUBMIT borrows the editor action's own mark. */
+    private fun enterMenuItemGlyph(item: EnterMenuItem): KeyGlyph = when (item) {
+        EnterMenuItem.NEW_LINE -> KeyGlyph.RETURN
+        EnterMenuItem.SUBMIT -> enterGlyphFor(enterAction)
+        EnterMenuItem.DONE -> KeyGlyph.CHECK
+        EnterMenuItem.NEXT_FIELD -> KeyGlyph.ARROW_FORWARD
+        EnterMenuItem.DISMISS -> KeyGlyph.KEYBOARD_HIDE
+    }
+
+    private fun drawEnterMenu(canvas: Canvas) {
+        if (!enterMenuShowing) return
+        val items = enterMenuItems
+        if (items.isEmpty()) return
+
+        val frame = enterMenuFrame()
+        val cornerRadiusPx = POPUP_CORNER_RADIUS_DP * density
+        val itemGapPx = POPUP_ITEM_GAP_DP * density
+
+        // Same appear animation as the letter popups: scale up from the key, ~90ms fade.
+        val elapsed = (android.os.SystemClock.uptimeMillis() - enterMenuShowAnimationStartMs)
+            .coerceAtLeast(0L)
+        val progress = (elapsed.toFloat() / POPUP_APPEAR_ANIMATION_MS).coerceIn(0f, 1f)
+        val eased = 1f - (1f - progress) * (1f - progress)
+
+        canvas.save()
+        if (progress < 1f) {
+            val pivotX = frame.left + frame.width / 2f
+            val pivotY = frame.top + frame.height
+            val scale = 0.88f + 0.12f * eased
+            canvas.translate(pivotX, pivotY)
+            canvas.scale(scale, scale)
+            canvas.translate(-pivotX, -pivotY)
+        }
+        val drawAlpha = (255f * eased).toInt().coerceIn(0, 255)
+        keyPaint.alpha = drawAlpha
+        textPaint.alpha = drawAlpha
+
+        val bgRect = android.graphics.RectF(
+            frame.left,
+            frame.top,
+            frame.left + frame.width,
+            frame.top + frame.height
+        )
+        keyPaint.color = ColorUtils.toArgbInt(tokens.colors.popupBackground)
+        canvas.drawRoundRect(bgRect, cornerRadiusPx, cornerRadiusPx, keyPaint)
+
+        keyPaint.style = Paint.Style.STROKE
+        keyPaint.color = android.graphics.Color.argb(0x1F, 0x1E, 0x1E, 0x1E)
+        keyPaint.strokeWidth = 1f * density
+        canvas.drawRoundRect(bgRect, cornerRadiusPx, cornerRadiusPx, keyPaint)
+        keyPaint.style = Paint.Style.FILL
+
+        items.forEachIndexed { index, item ->
+            val itemTop = frame.top + frame.paddingPx +
+                index * (frame.itemHeightPx + itemGapPx)
+
+            val isSelected = index == enterMenuSelectedIndex
+            if (isSelected) {
+                val pillInset = 3f * density
+                val pillRect = android.graphics.RectF(
+                    frame.left + frame.paddingPx + pillInset,
+                    itemTop + pillInset,
+                    frame.left + frame.paddingPx + frame.itemWidthPx - pillInset,
+                    itemTop + frame.itemHeightPx - pillInset
+                )
+                keyPaint.color = accentColor
+                canvas.drawRoundRect(pillRect, 9f * density, 9f * density, keyPaint)
+            }
+
+            keyGlyphPainter.draw(
+                canvas,
+                enterMenuItemGlyph(item),
+                frame.left + frame.paddingPx + frame.itemWidthPx / 2f,
+                itemTop + frame.itemHeightPx / 2f,
+                (frame.itemHeightPx * 0.46f).coerceAtMost(
+                    ENTER_MENU_ICON_MAX_DP * density
+                ),
+                if (isSelected) onAccentColor else keyTextColor
+            )
+        }
+        keyPaint.alpha = 255
+        textPaint.alpha = 255
+        canvas.restore()
+        if (progress < 1f) {
+            postInvalidateOnAnimation()
+        }
+    }
+
+    /** Slide-selection for the vertical menu; dead zone outside the popup cancels. */
+    private fun updateEnterMenuSelection(x: Float, y: Float) {
+        if (!enterMenuShowing) return
+        val frame = enterMenuFrame()
+        val itemGapPx = POPUP_ITEM_GAP_DP * density
+
+        val innerY = y - frame.top - frame.paddingPx
+        // docs/12 §4: glide dead zone "outside popup by 48dp"; a finger still on the
+        // base key below the popup keeps the selection empty so release cancels.
+        val deadZone = 48f * density
+        val bottomTolerance = 8f * density
+        val isWithin = x >= frame.left - deadZone && x <= frame.left + frame.width + deadZone &&
+            y >= frame.top - deadZone && y <= frame.top + frame.height + bottomTolerance
+
+        val newIndex = if (!isWithin) {
+            -1
+        } else {
+            val idx = (innerY / (frame.itemHeightPx + itemGapPx)).toInt()
+            if (idx in enterMenuItems.indices) idx else -1
+        }
+
+        if (newIndex != enterMenuSelectedIndex) {
+            enterMenuSelectedIndex = newIndex
+            if (newIndex >= 0) {
+                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            }
+            invalidate()
+        }
+    }
+
+    /** Executes the selected menu item once and closes the menu. */
+    private fun commitEnterMenuSelection() {
+        val index = enterMenuSelectedIndex
+        val items = enterMenuItems
+        dismissEnterMenu()
+        if (index !in items.indices) return
+        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        when (items[index]) {
+            EnterMenuItem.NEW_LINE -> inputTarget.performEnter(app.sanskript.ime.EnterAction.NEWLINE)
+            EnterMenuItem.SUBMIT -> inputTarget.performEnter(enterAction)
+            EnterMenuItem.DONE -> {
+                inputTarget.performEnter(app.sanskript.ime.EnterAction.DONE)
+                onDismissKeyboard()
+            }
+            EnterMenuItem.NEXT_FIELD -> inputTarget.performEnter(app.sanskript.ime.EnterAction.NEXT)
+            EnterMenuItem.DISMISS -> onDismissKeyboard()
+        }
+        if (shiftState.autoCapitalizeEnabled && inputTarget.shouldAutoCapitalize()) {
+            shiftState.triggerAutoCapitalize()
+        }
+        invalidate()
+    }
+
+    private fun dismissEnterMenu() {
+        enterMenuShowing = false
+        enterMenuItems = emptyList()
+        enterMenuSelectedIndex = -1
+        longPressTriggered = false
+        invalidate()
+    }
+
     override fun onDetachedFromWindow() {
         touchHandler.removeCallbacks(imePickerLongPress)
         touchHandler.removeCallbacks(keyLongPressRunnable)
@@ -969,6 +1224,7 @@ class KeyboardView(
                 touchDownRow = rowAtY(event.y)
                 longPressTriggered = false
                 pressedKeyId = null
+                enterSwipeConsumed = false
 
                 pressedBottomKeyIndex = if (touchDownRow == 7) bottomRowIndexAt(event.x) else -1
                 pressedNumberIndex = if (touchDownRow == 3) {
@@ -1053,6 +1309,10 @@ class KeyboardView(
                         pressedKeyWidth = bottomRowWeights[pressedBottomKeyIndex] * unitWidth
                         pressedKeyHeight = (measurement.rowHeightsDp[7] * density).toFloat()
                         touchHandler.postDelayed(keyLongPressRunnable, longPressTimeoutMs)
+                    } else if (pressedBottomKeyIndex == 6) {
+                        // Enter: long-press opens the action menu; a vertical drag
+                        // before the timeout becomes the newline/hide swipe instead.
+                        touchHandler.postDelayed(keyLongPressRunnable, longPressTimeoutMs)
                     } else if (resolveBottomRowLongPressAction(
                             pressedBottomKeyIndex,
                             isLongPress = true
@@ -1099,6 +1359,35 @@ class KeyboardView(
                             dispatchArrowDirection(newDir)
                             touchHandler.postDelayed(arrowRepeatRunnable, ARROW_REPEAT_START_DELAY_MS)
                         }
+                    }
+                }
+
+                if (enterMenuShowing) {
+                    updateEnterMenuSelection(event.x, event.y)
+                    return true
+                }
+
+                // Enter swipe (docs/01 §4.5): up = newline, down = done/hide, 48dp.
+                // Fires before the generic cancel-threshold check so a completed swipe
+                // is not merely canceled; the swipe consumes the gesture so the UP
+                // tap cannot double-fire the action.
+                if (touchDownRow == 7 && pressedBottomKeyIndex == 6 && !enterSwipeConsumed) {
+                    val swipe = EnterSwipeResolver.resolve(
+                        event.y - touchDownY,
+                        ENTER_SWIPE_THRESHOLD_DP * density
+                    )
+                    if (swipe != null) {
+                        touchHandler.removeCallbacks(keyLongPressRunnable)
+                        enterSwipeConsumed = true
+                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        when (swipe) {
+                            EnterSwipe.NEWLINE -> inputTarget.performEnter(
+                                app.sanskript.ime.EnterAction.NEWLINE
+                            )
+                            EnterSwipe.HIDE -> onDismissKeyboard()
+                        }
+                        invalidate()
+                        return true
                     }
                 }
 
@@ -1160,9 +1449,22 @@ class KeyboardView(
                     return true
                 }
 
+                if (enterMenuShowing) {
+                    // Slide-select release: a highlighted item executes once; a release
+                    // without a selection (finger still on the key or in the dead zone)
+                    // cancels — never an accidental submission.
+                    commitEnterMenuSelection()
+                    touchDownRow = -1
+                    pressedBottomKeyIndex = -1
+                    pressedKeyId = null
+                    invalidate()
+                    return true
+                }
+
                 // Arrow row already fired its move on ACTION_DOWN (with repeat while held);
                 // re-dispatching here would move the cursor twice per tap (regression: "1ab").
-                if (KeyboardStackGeometry.shouldDispatchInputOnUp(
+                if (!enterSwipeConsumed &&
+                    KeyboardStackGeometry.shouldDispatchInputOnUp(
                         touchDownRow = touchDownRow,
                         longPressTriggered = longPressTriggered,
                         imePickerTriggered = imePickerLongPressTriggered
@@ -1188,6 +1490,7 @@ class KeyboardView(
                 touchHandler.removeCallbacks(arrowRepeatRunnable)
                 pressedArrowDirection = -1
                 dismissPopup()
+                dismissEnterMenu()
                 touchDownRow = -1
                 pressedBottomKeyIndex = -1
                 pressedKeyId = null
@@ -1323,7 +1626,23 @@ class KeyboardView(
                 }
             }
             6 -> {
-                inputTarget.commitEnter()
+                // Enter under shift (docs/12 §9 + ADR-0002): Command mode exits cleanly
+                // and Enter behaves normally (never double-fires); one-shot shift and
+                // caps lock turn the tap into Shift+Enter = plain newline (desktop
+                // convention), consuming the one-shot like a letter tap does.
+                when (shiftState.mode) {
+                    ShiftMode.COMMAND_MODE -> {
+                        shiftState.armCommandMode(false)
+                        inputTarget.performEnter(enterAction)
+                    }
+                    ShiftMode.ONE_SHOT -> {
+                        inputTarget.performEnter(app.sanskript.ime.EnterAction.NEWLINE)
+                        shiftState.handleLetterComposed()
+                    }
+                    ShiftMode.CAPS_LOCK ->
+                        inputTarget.performEnter(app.sanskript.ime.EnterAction.NEWLINE)
+                    ShiftMode.OFF -> inputTarget.performEnter(enterAction)
+                }
                 if (shiftState.autoCapitalizeEnabled && inputTarget.shouldAutoCapitalize()) {
                     shiftState.triggerAutoCapitalize()
                 }
@@ -1446,20 +1765,18 @@ class KeyboardView(
     }
 
     /**
-     * Draws the scrollable suggestion strip (owner request): one pill per candidate,
-     * laid out left-to-right at a fixed pitch and offset by [suggestionScrollX]. The
-     * strip clips to the content area and shares its chip metrics with the touch
-     * handler, so taps land exactly on the drawn pills.
+     * Draws the scrollable suggestion strip (owner request): one candidate at a
+     * fixed pitch, laid out left-to-right and offset by [suggestionScrollX].
+     * Owner request: the strip has **no background** — neither a row wash nor a
+     * pill per candidate; text floats directly on the keyboard canvas. The strip
+     * clips to the content area and shares its chip metrics with the touch
+     * handler, so taps land exactly on the drawn candidates.
      */
     private fun drawSuggestionRow(canvas: Canvas, top: Float, height: Float) {
-        drawRowBackground(canvas, top, height, suggestionColor)
         val startX = (measurement.contentStartDp * density).toFloat()
         val contentWidth = (measurement.contentWidthDp * density).toFloat()
         val chipWidthPx = SUGGESTION_CHIP_WIDTH_DP * density
         val chipGapPx = SUGGESTION_CHIP_GAP_DP * density
-        val pillTop = top + height * 0.15f
-        val pillBottom = top + height * 0.85f
-        val pillRadius = (pillBottom - pillTop) / 2f
 
         canvas.save()
         canvas.clipRect(startX, top, startX + contentWidth, top + height)
@@ -1469,16 +1786,6 @@ class KeyboardView(
             if (chipLeft > startX + contentWidth || chipLeft + chipWidthPx < startX) {
                 return@forEachIndexed
             }
-            keyPaint.color = keyColor
-            canvas.drawRoundRect(
-                chipLeft,
-                pillTop,
-                chipLeft + chipWidthPx,
-                pillBottom,
-                pillRadius,
-                pillRadius,
-                keyPaint
-            )
             textPaint.color = suggestionTextColor
             textPaint.textSize = TypedValue.applyDimension(
                 TypedValue.COMPLEX_UNIT_SP,
@@ -1620,7 +1927,8 @@ class KeyboardView(
                 customBgColor = if (isEnter) ColorUtils.toArgbInt(tokens.colors.danger) else null,
                 customTextColor = if (isEnter) android.graphics.Color.WHITE else null
             )
-            val glyph = bottomRowGlyphAt(index)
+            // Enter's mark follows the editor action (docs/11 §4); other keys are static.
+            val glyph = if (index == 6) enterGlyphFor(enterAction) else bottomRowGlyphAt(index)
             if (glyph != null) {
                 keyGlyphPainter.draw(
                     canvas,
@@ -2056,8 +2364,19 @@ class KeyboardView(
         const val POPUP_ITEM_GAP_DP = 3f
         const val POPUP_PADDING_DP = 6f
         const val POPUP_CORNER_RADIUS_DP = 12f
-        const val POPUP_MAX_SINGLE_ROW_ITEMS = 10
+        const val POPUP_MAX_SINGLE_ROW_ITEMS = 5
         const val POPUP_APPEAR_ANIMATION_MS = 90f
+
+        /**
+         * Enter long-press menu metrics (docs/18 §8: vertical list of 48dp icon rows).
+         */
+        const val ENTER_MENU_ITEM_WIDTH_DP = 200f
+        const val ENTER_MENU_ITEM_HEIGHT_DP = 48f
+        const val ENTER_MENU_PADDING_DP = 6f
+        const val ENTER_MENU_ICON_MAX_DP = 26f
+
+        /** Enter swipe threshold (docs/01 §4.5: swipe up newline, swipe down hide, 48dp). */
+        const val ENTER_SWIPE_THRESHOLD_DP = 48f
 
         /** Scrollable suggestion strip metrics, shared by draw and touch. */
         const val SUGGESTION_CHIP_WIDTH_DP = 92f

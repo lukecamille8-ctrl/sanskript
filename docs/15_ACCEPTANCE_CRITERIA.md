@@ -15,7 +15,7 @@
 - G04: long-press `a` → first item is Select-all, then symbols, then accents; glide + release selects; outside cancels.
 - G05: glide-delete left across 3 words highlights 3 words; release deletes; Undo chip restores exact text; slide back to origin cancels.
 - G06: autocorrect then Backspace → original word restored and not corrected again (Correction Lock).
-- G07: Enter in WhatsApp-like field: tap = IME action; long-press menu offers New line; swipe up inserts `\n`.
+- G07: Enter in WhatsApp-like field: tap = IME action; long-press menu offers New line; swipe up inserts `\n`. Extended (CR-0003): key mark follows the action (`docs/11` §4 set); multiline always inserts `\n` even with an action set; `IME_FLAG_NO_ENTER_ACTION` forces `\n`; NONE/UNSPECIFIED sends `KEYCODE_ENTER`; menu shows only context-valid actions; Shift one-shot/caps + Enter = newline; Command mode + Enter = normal Enter after clean exit; swipe down hides the keyboard; no double-fire on any path.
 - G08: Space drag 20dp → cursor moves; Space hold 400ms stationary → Smart Menu; both never fire together (touch-script).
 - G09/G10: Period hold → 2×4 popup; glide to `?` + release inserts; Period→Space swipe inserts ". " and arms capital.
 - G11: Comma hold shows 10 most recent emojis in recency order (2×5).

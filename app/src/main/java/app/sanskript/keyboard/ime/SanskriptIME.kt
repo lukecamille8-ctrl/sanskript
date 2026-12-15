@@ -13,6 +13,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import app.sanskript.ime.BackPressHierarchy
 import app.sanskript.ime.ImeBackLayer
+import app.sanskript.ime.EnterActionResolver
 import app.sanskript.ime.InputConnectionTarget
 import app.sanskript.keyboardlayouts.KeyboardLayout
 import app.sanskript.keyboardlayouts.KeyboardLayoutParser
@@ -118,6 +119,11 @@ class SanskriptIME : InputMethodService() {
         )
     }
 
+    override fun onStartInput(editorInfo: EditorInfo?, restarting: Boolean) {
+        super.onStartInput(editorInfo, restarting)
+        pushEnterAction(editorInfo)
+    }
+
     override fun onStartInputView(editorInfo: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(editorInfo, restarting)
         val renderer = rendererKeyboardView ?: return
@@ -125,6 +131,21 @@ class SanskriptIME : InputMethodService() {
         // requirements (shift spec §4) — email, password, and URI fields never auto-cap.
         renderer.shiftState.reset()
         renderer.shiftState.autoCapitalizeEnabled = shouldAutoCapitalizeField(editorInfo)
+        pushEnterAction(editorInfo)
+    }
+
+    /**
+     * Resolves the editor's Enter action (owner brief §4.5) and pushes it to the
+     * renderer so the key's icon and behavior follow the focused field
+     * (`IME_ACTION_SEND` → Send, …; multiline/newline fields keep the return mark).
+     */
+    private fun pushEnterAction(editorInfo: EditorInfo?) {
+        val renderer = rendererKeyboardView ?: return
+        val action = EnterActionResolver.resolve(
+            inputType = editorInfo?.inputType ?: EditorInfo.TYPE_NULL,
+            imeOptions = editorInfo?.imeOptions ?: EditorInfo.IME_ACTION_UNSPECIFIED
+        )
+        renderer.setEnterAction(action)
     }
 
     private fun shouldAutoCapitalizeField(info: EditorInfo?): Boolean {
@@ -146,16 +167,7 @@ class SanskriptIME : InputMethodService() {
 
     private fun createRenderer(layout: KeyboardLayout): RendererKeyboardView {
         val target = InputConnectionTarget(
-            inputConnection = { currentInputConnection },
-            enterAction = {
-                val action = (currentInputEditorInfo?.imeOptions ?: EditorInfo.IME_ACTION_NONE) and
-                    EditorInfo.IME_MASK_ACTION
-                if (action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED) {
-                    sendDefaultEditorAction(true)
-                } else {
-                    false
-                }
-            }
+            inputConnection = { currentInputConnection }
         )
         val tokens = ThemeTokens.paper()
         applyNavigationBarColor(tokens)
@@ -166,7 +178,8 @@ class SanskriptIME : InputMethodService() {
             target,
             onShowImePicker = {
                 getSystemService(InputMethodManager::class.java).showInputMethodPicker()
-            }
+            },
+            onDismissKeyboard = { requestHideSelf(0) }
         )
             .also { rendererKeyboardView = it }
     }

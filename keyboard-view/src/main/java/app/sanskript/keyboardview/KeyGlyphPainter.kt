@@ -15,7 +15,12 @@ internal enum class KeyGlyph {
     SYMBOLS,
     SYMBOL_HUB,
     SETTINGS,
-    RETURN
+    RETURN,
+    SEND,
+    SEARCH,
+    CHECK,
+    ARROW_FORWARD,
+    KEYBOARD_HIDE
 }
 
 internal fun bottomRowGlyphAt(keyIndex: Int): KeyGlyph? = when (keyIndex) {
@@ -24,6 +29,22 @@ internal fun bottomRowGlyphAt(keyIndex: Int): KeyGlyph? = when (keyIndex) {
     5 -> KeyGlyph.SETTINGS
     6 -> KeyGlyph.RETURN
     else -> null
+}
+
+/**
+ * Enter key mark for the resolved action (docs/11 §4: `keyboard_return` newline,
+ * `send`, `search`, `arrow_forward` Go/Next, `check` Done; KEY_EVENT keeps the
+ * conventional return mark). The key itself never resizes when the action changes.
+ */
+internal fun enterGlyphFor(action: app.sanskript.ime.EnterAction): KeyGlyph = when (action) {
+    app.sanskript.ime.EnterAction.SEND -> KeyGlyph.SEND
+    app.sanskript.ime.EnterAction.SEARCH -> KeyGlyph.SEARCH
+    app.sanskript.ime.EnterAction.DONE -> KeyGlyph.CHECK
+    app.sanskript.ime.EnterAction.NEXT,
+    app.sanskript.ime.EnterAction.GO,
+    app.sanskript.ime.EnterAction.PREVIOUS -> KeyGlyph.ARROW_FORWARD
+    app.sanskript.ime.EnterAction.NEWLINE,
+    app.sanskript.ime.EnterAction.KEY_EVENT -> KeyGlyph.RETURN
 }
 
 internal const val ENTER_GLYPH_SCALE: Float = 0.92f
@@ -51,6 +72,11 @@ internal class KeyGlyphPainter {
     private val arrowLeft = arrowLeftMark()
     private val arrowRight = arrowRightMark()
     private val sparkle = sparkleMark()
+    private val send = sendMark()
+    private val search = searchMark()
+    private val check = checkMark()
+    private val arrowForward = arrowForwardMark()
+    private val keyboardHide = keyboardHideMark()
 
     fun draw(
         canvas: Canvas,
@@ -80,6 +106,11 @@ internal class KeyGlyphPainter {
             KeyGlyph.RETURN -> canvas.drawPath(returnArrow, stroke)
             KeyGlyph.ARROW_LEFT -> canvas.drawPath(arrowLeft, stroke)
             KeyGlyph.ARROW_RIGHT -> canvas.drawPath(arrowRight, stroke)
+            KeyGlyph.SEND -> canvas.drawPath(send, stroke)
+            KeyGlyph.SEARCH -> canvas.drawPath(search, stroke)
+            KeyGlyph.CHECK -> canvas.drawPath(check, stroke)
+            KeyGlyph.ARROW_FORWARD -> canvas.drawPath(arrowForward, stroke)
+            KeyGlyph.KEYBOARD_HIDE -> canvas.drawPath(keyboardHide, stroke)
         }
         canvas.restore()
     }
@@ -136,6 +167,75 @@ internal class KeyGlyphPainter {
         quadTo(12f, 12f, 4f, 12f)
         quadTo(12f, 12f, 12f, 4f)
         close()
+    }
+
+    /** Material `send` outline: paper plane with the fold crease. */
+    private fun sendMark(): Path = Path().apply {
+        moveTo(3.4f, 11.2f)
+        lineTo(20.6f, 4.2f)
+        quadTo(21.4f, 3.9f, 21.1f, 4.7f)
+        lineTo(14.1f, 20.9f)
+        quadTo(13.7f, 21.8f, 13.2f, 20.9f)
+        lineTo(10.6f, 13.9f)
+        lineTo(3.5f, 12.1f)
+        quadTo(2.6f, 11.8f, 3.4f, 11.2f)
+        close()
+        moveTo(10.6f, 13.9f)
+        lineTo(20.6f, 4.2f)
+    }
+
+    /** Material `search` outline: magnifier circle plus handle. */
+    private fun searchMark(): Path = Path().apply {
+        addCircle(10.5f, 10.5f, 6.1f, Path.Direction.CW)
+        moveTo(15.2f, 15.2f)
+        lineTo(20.2f, 20.2f)
+    }
+
+    /** Material `check`: the Done mark. */
+    private fun checkMark(): Path = Path().apply {
+        moveTo(4.5f, 12.6f)
+        lineTo(9.7f, 17.8f)
+        lineTo(19.5f, 6.6f)
+    }
+
+    /** Material `arrow_forward` (Go/Next): shaft with a right chevron head. */
+    private fun arrowForwardMark(): Path = Path().apply {
+        moveTo(4.4f, 12f)
+        lineTo(18.6f, 12f)
+        moveTo(13.2f, 6.8f)
+        lineTo(18.6f, 12f)
+        lineTo(13.2f, 17.2f)
+    }
+
+    /** Material `keyboard_hide`: keyboard slab with a dismiss chevron below. */
+    private fun keyboardHideMark(): Path = Path().apply {
+        val radius = 1.8f
+        moveTo(2.6f, 7.4f)
+        quadTo(2.6f, 4.8f, 5.2f, 4.8f)
+        lineTo(18.8f, 4.8f)
+        quadTo(21.4f, 4.8f, 21.4f, 7.4f)
+        lineTo(21.4f, 12.6f)
+        quadTo(21.4f, 15.2f, 18.8f, 15.2f)
+        lineTo(5.2f, 15.2f)
+        quadTo(2.6f, 15.2f, 2.6f, 12.6f)
+        close()
+        moveTo(5.6f, 8.2f)
+        lineTo(5.6f, 8.3f)
+        moveTo(9.2f, 8.2f)
+        lineTo(9.2f, 8.3f)
+        moveTo(12.8f, 8.2f)
+        lineTo(12.8f, 8.3f)
+        moveTo(16.4f, 8.2f)
+        lineTo(16.4f, 8.3f)
+        moveTo(6.8f, 11.8f)
+        lineTo(17.2f, 11.8f)
+        moveTo(8.8f, 18.2f)
+        lineTo(15.2f, 18.2f)
+        moveTo(12f, 16.4f)
+        lineTo(12f, 20f)
+        moveTo(9.9f, 18f)
+        lineTo(12f, 20.1f)
+        lineTo(14.1f, 18f)
     }
 
     private companion object {
