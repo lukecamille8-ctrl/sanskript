@@ -74,7 +74,7 @@ data class ThemeKeyboardGeometry(
     val handleStripHeight: Double = 14.0,
     val handleWidth: Double = 28.0,
     val handleThickness: Double = 3.0,
-    val rowHeights: List<Double> = listOf(40.0, 36.0, 50.0, 38.0, 44.0, 44.0, 44.0, 44.0, 30.0),
+    val rowHeights: List<Double> = listOf(46.0, 36.0, 50.0, 38.0, 44.0, 44.0, 44.0, 44.0, 30.0),
     val rowGaps: List<Double> = listOf(0.0, 0.0, 4.0, 5.0, 5.0, 5.0, 5.0, 2.0),
     val sidePadding: Double = 3.0,
     val bottomPadding: Double = 4.0,

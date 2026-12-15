@@ -31,15 +31,17 @@ class BottomRowGlyphTest {
     }
 
     @Test
-    fun enterGlyphDrawsLargerThanStandardKeyIconsButStaysInsideTheKey() {
+    fun enterGlyphMatchesReferenceArrowScaleAndStaysInsideTheKey() {
+        // CR-0002 follow-up: the reference Enter mark is a wide, short arrow whose glyph
+        // box is slightly smaller than the standard function icons (0.92x), unlike the
+        // previous oversized 1.20x box.
         val iconSizeDp = 24.0
         val keyHeightDp = 44.0
         val standard = keyGlyphSizeDp(iconSizeDp, keyIndex = 1)
         val enter = keyGlyphSizeDp(iconSizeDp, keyIndex = 6)
 
         assertEquals(iconSizeDp, standard, 0.001)
-        assertEquals(iconSizeDp * 1.20, enter, 0.001)
-        assertTrue("Enter ink must be visibly larger", enter >= standard * 1.15)
+        assertEquals(iconSizeDp * 0.92, enter, 0.001)
         assertTrue("Enter glyph must keep key padding", enter <= keyHeightDp * 0.72)
     }
 }

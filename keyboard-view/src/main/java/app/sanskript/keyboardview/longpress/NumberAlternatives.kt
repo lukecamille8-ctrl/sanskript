@@ -20,16 +20,18 @@ object NumberAlternatives {
     private val customMap = mutableMapOf<String, List<String>>()
 
     val defaultMap: Map<String, List<String>> = mapOf(
-        "0" to listOf("⁰", "₀", "⓪", "０", "%", "‰", "#", "°"),
-        "1" to listOf("¹", "₁", "①", "½", "⅓", "¼", "⅛", "º", "ª", "+"),
-        "2" to listOf("²", "₂", "②", "⅔", "⅖", "≈", "≠", "≤", "≥", "−"),
-        "3" to listOf("³", "₃", "③", "⅓", "¾", "⅜", "∑", "∫", "×"),
-        "4" to listOf("⁴", "₄", "④", "¼", "⅘", "÷", "√"),
-        "5" to listOf("⁵", "₅", "⑤", "⅕", "⅝", "∞"),
-        "6" to listOf("⁶", "₆", "⑥", "⅙", "⅚", "π"),
-        "7" to listOf("⁷", "₇", "⑦", "⅐", "⅞", "₦", "₹"),
-        "8" to listOf("⁸", "₈", "⑧", "⅛", "$", "€", "£", "¥"),
-        "9" to listOf("⁹", "₉", "⑨", "⅑", "[", "]", "{", "}", "<", ">"),
+        // Number keys follow the owner's per-key table (CR long-press spec): superscript,
+        // subscript, circled, full-width where applicable, plus the key's own fractions.
+        "0" to listOf("⁰", "₀", "⓪", "０"),
+        "1" to listOf("¹", "₁", "①", "½"),
+        "2" to listOf("²", "₂", "②", "⅔"),
+        "3" to listOf("³", "₃", "③", "⅓", "¾"),
+        "4" to listOf("⁴", "₄", "④", "¼"),
+        "5" to listOf("⁵", "₅", "⑤", "⅕"),
+        "6" to listOf("⁶", "₆", "⑥", "⅙"),
+        "7" to listOf("⁷", "₇", "⑦", "⅐"),
+        "8" to listOf("⁸", "₈", "⑧", "⅛"),
+        "9" to listOf("⁹", "₉", "⑨", "⅑"),
 
         // Secondary symbol keys
         "$" to listOf("$", "€", "£", "¥", "₩", "₹", "₦", "₱", "฿", "₫"),

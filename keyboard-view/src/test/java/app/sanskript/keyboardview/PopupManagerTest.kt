@@ -51,4 +51,15 @@ class PopupManagerTest {
         val selected = manager.selectOption(5)
         assertNull(selected)
     }
+
+    @Test
+    fun negativeInitialIndexStartsWithNothingHighlightedSoPlainReleaseCancels() {
+        // Long-press spec: releasing without sliding over an alternative must be a
+        // predictable cancel, not an accidental commit of the first alternative.
+        manager.showPopup("1", listOf("¹", "₁", "①"), initialIndex = -1)
+        assertTrue(manager.isShowing)
+        assertEquals(-1, manager.selectedIndex)
+        assertNull(manager.selectCurrentOption())
+        assertFalse(manager.isShowing)
+    }
 }

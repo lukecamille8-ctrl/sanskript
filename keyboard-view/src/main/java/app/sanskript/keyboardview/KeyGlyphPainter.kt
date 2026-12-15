@@ -10,6 +10,8 @@ import android.view.View
  * tools row.
  */
 internal enum class KeyGlyph {
+    ARROW_LEFT,
+    ARROW_RIGHT,
     SYMBOLS,
     SYMBOL_HUB,
     SETTINGS,
@@ -24,7 +26,7 @@ internal fun bottomRowGlyphAt(keyIndex: Int): KeyGlyph? = when (keyIndex) {
     else -> null
 }
 
-internal const val ENTER_GLYPH_SCALE: Float = 1.20f
+internal const val ENTER_GLYPH_SCALE: Float = 0.92f
 
 internal fun keyGlyphSizeDp(iconSizeDp: Double, keyIndex: Int): Double =
     iconSizeDp * if (keyIndex == 6) ENTER_GLYPH_SCALE.toDouble() else 1.0
@@ -46,6 +48,8 @@ internal class KeyGlyphPainter {
         quadTo(12.0f, 17.5f, 15.8f, 13.9f)
     }
     private val returnArrow = returnArrowMark()
+    private val arrowLeft = arrowLeftMark()
+    private val arrowRight = arrowRightMark()
     private val sparkle = sparkleMark()
 
     fun draw(
@@ -74,6 +78,8 @@ internal class KeyGlyphPainter {
             }
             KeyGlyph.SETTINGS -> canvas.drawPath(sparkle, stroke)
             KeyGlyph.RETURN -> canvas.drawPath(returnArrow, stroke)
+            KeyGlyph.ARROW_LEFT -> canvas.drawPath(arrowLeft, stroke)
+            KeyGlyph.ARROW_RIGHT -> canvas.drawPath(arrowRight, stroke)
         }
         canvas.restore()
     }
@@ -89,14 +95,38 @@ internal class KeyGlyphPainter {
         lineTo(14.8f, 18.5f)
     }
 
+    /**
+     * Return arrow matched to the owner's reference (CR-0002 follow-up): shaft on the
+     * vertical centerline, chevron head at the left tip, and a short up-hook rising
+     * from the shaft's right end. Overall aspect ~1.6:1 (wide), unlike the previous
+     * square mark whose elbow cut in before the shaft's end.
+     */
     private fun returnArrowMark(): Path = Path().apply {
-        moveTo(19.0f, 7.5f)
-        lineTo(19.0f, 14.0f)
-        quadTo(19.0f, 16.5f, 16.5f, 16.5f)
-        lineTo(7.0f, 16.5f)
-        moveTo(11.0f, 12.0f)
-        lineTo(6.5f, 16.5f)
-        lineTo(11.0f, 21.0f)
+        moveTo(2.4f, 12f)
+        lineTo(20.9f, 12f)
+        quadTo(22.3f, 12f, 22.3f, 10.6f)
+        lineTo(22.3f, 5.9f)
+        moveTo(9.4f, 6.4f)
+        lineTo(2.4f, 12f)
+        lineTo(9.4f, 17.6f)
+    }
+
+    /** Cursor-left arrow: shaft with a chevron head, same stroke family as Enter. */
+    private fun arrowLeftMark(): Path = Path().apply {
+        moveTo(19.2f, 12f)
+        lineTo(5.4f, 12f)
+        moveTo(10.8f, 6.8f)
+        lineTo(5.4f, 12f)
+        lineTo(10.8f, 17.2f)
+    }
+
+    /** Cursor-right arrow, mirrored from [arrowLeftMark]. */
+    private fun arrowRightMark(): Path = Path().apply {
+        moveTo(4.8f, 12f)
+        lineTo(18.6f, 12f)
+        moveTo(13.2f, 6.8f)
+        lineTo(18.6f, 12f)
+        lineTo(13.2f, 17.2f)
     }
 
     private fun sparkleMark(): Path = Path().apply {

@@ -16,10 +16,12 @@ import android.view.WindowManager
 import app.sanskript.ime.InputTarget
 import app.sanskript.keyboardlayouts.KeyboardLayout
 import app.sanskript.keyboardlayouts.LayoutKey
+import app.sanskript.keyboardview.calculator.ScientificCalculator
 import app.sanskript.keyboardview.longpress.NumberAlternatives
 import app.sanskript.keyboardview.longpress.NumberContext
 import app.sanskript.theme.ColorUtils
 import app.sanskript.theme.ThemeTokens
+import java.math.BigDecimal
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.hypot
@@ -30,7 +32,7 @@ import kotlin.math.roundToInt
  * Bottom-row key widths in key units: symbols `#`, Symbol Hub, `,`, space, `.`, Enter.
  * Enter is 1.9 units so the primary action is easier to hit, with a larger drawn return mark; space keeps 3.5.
  */
-internal val bottomRowWeights: List<Float> = listOf(1.4f, 1.2f, 1.0f, 4.0f, 1.0f, 1.2f, 1.9f)
+internal val bottomRowWeights: List<Float> = listOf(1.9f, 1.2f, 1.0f, 4.0f, 1.0f, 1.2f, 1.9f)
 
 /** Drawn legends for the weighted bottom row; one per weight, Enter included. */
 internal val bottomLabels = listOf("", "", ",", "", ".", "", "")
@@ -120,10 +122,10 @@ object KeyboardStackGeometry {
 
         val isLandscape = heightDp > 0.0 && widthDp > heightDp
         val baseHiddenRows = when (preset) {
-            KeyboardPreset.COMFORT -> setOf(8)
-            KeyboardPreset.BALANCED -> setOf(1, 8)
-            KeyboardPreset.MINIMAL -> setOf(0, 1, 8)
-            KeyboardPreset.FOCUS -> setOf(0, 1, 2, 8)
+            KeyboardPreset.COMFORT -> emptySet()
+            KeyboardPreset.BALANCED -> setOf(1)
+            KeyboardPreset.MINIMAL -> setOf(0, 1)
+            KeyboardPreset.FOCUS -> setOf(0, 1, 2)
         }
         val hiddenRows = if (isLandscape) {
             baseHiddenRows + setOf(0, 1, 8)
@@ -263,9 +265,17 @@ object KeyboardStackGeometry {
     fun shiftLetterUnitWidthDp(measurement: KeyboardStackMeasurement, letterColumns: Int): Double =
         (measurement.contentWidthDp - 8.0 * measurement.keySpacingDp) / letterColumns
 
-    /** Returns the arrow-row unit width in dp matching visual rendering. */
-    fun arrowRowUnitWidthDp(measurement: KeyboardStackMeasurement, letterColumns: Int): Double =
-        (measurement.contentWidthDp - measurement.keySpacingDp) / letterColumns
+    /**
+     * Returns the shared edge-key width in dp: the left/right cursor arrows, the "#123" key,
+     * and Enter all render at exactly this width so the keyboard's edge columns stay balanced.
+     */
+    fun edgeKeyWidthDp(measurement: KeyboardStackMeasurement): Double =
+        bottomRowWeights[6] * bottomRowUnitWidthDp(measurement)
+
+    /** Returns the bottom-row unit width in dp for the current weights and measurement. */
+    fun bottomRowUnitWidthDp(measurement: KeyboardStackMeasurement): Double =
+        (measurement.contentWidthDp - (bottomRowWeights.size - 1) * measurement.keySpacingDp) /
+            bottomRowWeights.sum()
 
     /** Hit-tests a uniform key row (numbers) with midpoint partitioning and no dead gaps. */
     fun numberKeyIndexAtDp(xDp: Double, measurement: KeyboardStackMeasurement, keyCount: Int): Int {
@@ -409,12 +419,11 @@ object KeyboardStackGeometry {
      * Hit-tests the sparse arrow row (`0` = left arrow, `1` = right arrow, `-1` = center empty),
      * expanding each arrow's touch target to at least [MIN_TOUCH_TARGET_DP] wide.
      */
-    fun arrowKeyIndexAtDp(xDp: Double, measurement: KeyboardStackMeasurement, letterColumns: Int): Int {
+    fun arrowKeyIndexAtDp(xDp: Double, measurement: KeyboardStackMeasurement): Int {
         if (!xDp.isFinite()) return -1
         val minX = measurement.contentStartDp - measurement.sidePaddingDp
         val maxX = measurement.contentStartDp + measurement.contentWidthDp + measurement.sidePaddingDp
-        val unitWidth = arrowRowUnitWidthDp(measurement, letterColumns)
-        val arrowWidth = 1.6 * unitWidth
+        val arrowWidth = edgeKeyWidthDp(measurement)
 
         val leftArrowCenter = measurement.contentStartDp + arrowWidth / 2.0
         val leftHalf = maxOf(arrowWidth / 2.0, MIN_TOUCH_TARGET_DP / 2.0)
@@ -432,6 +441,24 @@ object KeyboardStackGeometry {
         if (xDp >= rightHitMin && xDp < rightHitMax) return 1
         return -1
     }
+
+    /** Stack row index of the cursor-arrow row. */
+    const val ARROW_ROW_INDEX = 8
+
+    /**
+     * Whether ACTION_UP should (re-)dispatch the key under the original touch-down row.
+     *
+     * Every row except the arrow row dispatches on UP because press visuals resolve there.
+     * The arrow row fires its move on ACTION_DOWN and owns the long-press repeat; a second
+     * dispatch on UP would move the cursor twice per tap (regression: field showed "1ab"
+     * after seed "ab" + one left tap + digit).
+     */
+    fun shouldDispatchInputOnUp(
+        touchDownRow: Int,
+        longPressTriggered: Boolean,
+        imePickerTriggered: Boolean
+    ): Boolean = !imePickerTriggered && !longPressTriggered && touchDownRow >= 0 &&
+        touchDownRow != ARROW_ROW_INDEX
 }
 
 internal enum class BottomRowLongPressAction {
@@ -492,6 +519,11 @@ class KeyboardView(
     private val accentColor = ColorUtils.toArgbInt(tokens.colors.accent)
     private val onAccentColor = ColorUtils.toArgbInt(tokens.colors.onAccent)
     private val secondaryTextColor = ColorUtils.toArgbInt(tokens.colors.keySecondaryText)
+    private val panelBgColor = ColorUtils.toArgbInt(tokens.colors.spanelBackground)
+    private val panelSurfaceColor = ColorUtils.toArgbInt(tokens.colors.spanelSurface)
+    private val panelTextColor = ColorUtils.toArgbInt(tokens.colors.spanelText)
+    private val panelSecondaryColor = ColorUtils.toArgbInt(tokens.colors.spanelSecondaryText)
+    private val dangerColor = ColorUtils.toArgbInt(tokens.colors.danger)
     private val keyRadiusPx = (tokens.shape.keyRadius * density).toFloat()
     private var safeInsetLeftPx = 0
     private var safeInsetRightPx = 0
@@ -502,25 +534,42 @@ class KeyboardView(
     private var capsLock = false
     val shiftState = ShiftCommandState()
 
+    /** Arrow-row direction while pressed: 0 = left, 1 = right, -1 = none. */
     private var pressedArrowDirection = -1
+
+    /**
+     * Long-press repeat for the cursor arrows (owner request): the first move fires on
+     * touch-down, the repeat starts after [ARROW_REPEAT_START_DELAY_MS] and keeps firing
+     * every [ARROW_REPEAT_INTERVAL_MS] while the key stays held.
+     */
     private val arrowRepeatRunnable = object : Runnable {
         override fun run() {
-            if (pressedArrowDirection >= 0) {
-                when (pressedArrowDirection) {
-                    0 -> inputTarget.moveLeft()
-                    1 -> inputTarget.moveRight()
-                    2 -> inputTarget.moveUp()
-                    3 -> inputTarget.moveDown()
-                }
-                touchHandler.postDelayed(this, 140)
+            when (pressedArrowDirection) {
+                0 -> inputTarget.moveLeft()
+                1 -> inputTarget.moveRight()
+            }
+            if (pressedArrowDirection in 0..1) {
+                touchHandler.postDelayed(this, ARROW_REPEAT_INTERVAL_MS)
             }
         }
     }
 
+    /**
+     * Backspace repeat: single-character steps at first, then whole-word steps once the
+     * hold passes [DELETE_WORD_REPEAT_THRESHOLD] repeats, so long holds clear text
+     * sections quickly (long-press backspace spec).
+     */
+    private var deleteRepeatCount = 0
     private val deleteRepeat = object : Runnable {
         override fun run() {
-            inputTarget.deleteBackward()
-            touchHandler.postDelayed(this, 60)
+            deleteRepeatCount++
+            if (deleteRepeatCount > DELETE_WORD_REPEAT_THRESHOLD) {
+                inputTarget.deleteWordBefore()
+                touchHandler.postDelayed(this, DELETE_WORD_REPEAT_INTERVAL_MS)
+            } else {
+                inputTarget.deleteBackward()
+                touchHandler.postDelayed(this, DELETE_CHAR_REPEAT_INTERVAL_MS)
+            }
         }
     }
     private val touchHandler = Handler(Looper.getMainLooper())
@@ -536,6 +585,34 @@ class KeyboardView(
     }
 
     val popupManager = PopupManager()
+    private var popupShowAnimationStartMs: Long = 0L
+
+    // --- Scientific calculator panel (TL01/MF01) -------------------------------------
+    private var calculatorOpen = false
+    private val calculatorExpression = StringBuilder()
+    private var calculatorDegrees = true
+    private var calculatorAns: BigDecimal = BigDecimal.ZERO
+    private var calculatorPressedKey = -1
+
+    /** True while the scientific calculator panel replaces the keyboard rows. */
+    fun isCalculatorOpen(): Boolean = calculatorOpen
+
+    /** Opens the calculator panel (toolbar calculator icon). */
+    fun openCalculator() {
+        calculatorOpen = true
+        dismissPopup()
+        calculatorPressedKey = -1
+        invalidate()
+    }
+
+    /** Closes the calculator panel and resets its expression. */
+    fun closeCalculator() {
+        calculatorOpen = false
+        calculatorExpression.clear()
+        calculatorPressedKey = -1
+        invalidate()
+    }
+
     var numberContext: NumberContext = NumberContext.ORDINARY
         private set
     var longPressTimeoutMs: Long = ViewConfiguration.getLongPressTimeout().toLong()
@@ -573,7 +650,9 @@ class KeyboardView(
         if (alternatives.isNotEmpty()) {
             longPressTriggered = true
             performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            popupManager.showPopup(keyId, alternatives, initialIndex = 0, context = numberContext)
+            // No option is pre-selected: releasing without sliding cancels predictably.
+            popupManager.showPopup(keyId, alternatives, initialIndex = -1, context = numberContext)
+            popupShowAnimationStartMs = android.os.SystemClock.uptimeMillis()
             invalidate()
         }
     }
@@ -666,6 +745,10 @@ class KeyboardView(
         super.onDraw(canvas)
         canvas.drawColor(keyboardColor)
         drawHandle(canvas)
+        if (calculatorOpen) {
+            drawCalculatorPanel(canvas)
+            return
+        }
         var visibleIndex = 0
         while (visibleIndex < measurement.visibleRows.size) {
             val rowIndex = measurement.visibleRows[visibleIndex]
@@ -677,21 +760,40 @@ class KeyboardView(
         drawLongPressPopup(canvas)
     }
 
-    private fun drawLongPressPopup(canvas: Canvas) {
-        if (!popupManager.isShowing) return
-        val options = popupManager.currentOptions
-        if (options.isEmpty()) return
+    /** Geometry of the long-press popup, shared by drawing and slide-selection. */
+    private data class PopupFrame(
+        val left: Float,
+        val top: Float,
+        val width: Float,
+        val height: Float,
+        val cols: Int,
+        val rows: Int,
+        val itemWidthPx: Float,
+        val itemHeightPx: Float,
+        val paddingPx: Float
+    )
 
-        val itemWidthPx = 48f * density
-        val itemHeightPx = 48f * density
-        val paddingPx = 8f * density
-        val cornerRadiusPx = 16f * density
+    /**
+     * Computes the compact popup frame for the pressed key (owner request: smaller
+     * popup, anchored top-left when the key sits in the left half and top-right when it
+     * sits in the right half, never clipped by the screen edges).
+     */
+    private fun popupFrame(options: List<String>): PopupFrame {
+        val itemWidthPx = POPUP_ITEM_SIZE_DP * density
+        val itemHeightPx = POPUP_ITEM_SIZE_DP * density
+        val itemGapPx = POPUP_ITEM_GAP_DP * density
+        val paddingPx = POPUP_PADDING_DP * density
+        val cornerRadiusPx = POPUP_CORNER_RADIUS_DP * density
 
-        val cols = if (options.size <= 6) options.size else ceil(options.size / 2f).toInt()
-        val rows = if (options.size <= 6) 1 else 2
+        val cols = if (options.size <= POPUP_MAX_SINGLE_ROW_ITEMS) {
+            options.size
+        } else {
+            ceil(options.size / 2f).toInt()
+        }
+        val rows = if (options.size <= POPUP_MAX_SINGLE_ROW_ITEMS) 1 else 2
 
-        val popupWidth = cols * itemWidthPx + 2 * paddingPx
-        val popupHeight = rows * itemHeightPx + 2 * paddingPx
+        val popupWidth = cols * itemWidthPx + (cols - 1) * itemGapPx + 2 * paddingPx
+        val popupHeight = rows * itemHeightPx + (rows - 1) * itemGapPx + 2 * paddingPx
 
         val keyCenterX = pressedKeyX + pressedKeyWidth / 2f
         val keyboardCenterX = width / 2f
@@ -708,8 +810,54 @@ class KeyboardView(
         if (popupTop < margin) {
             popupTop = pressedKeyY + pressedKeyHeight + 10f * density
         }
+        return PopupFrame(
+            left = popupLeft,
+            top = popupTop,
+            width = popupWidth,
+            height = popupHeight,
+            cols = cols,
+            rows = rows,
+            itemWidthPx = itemWidthPx,
+            itemHeightPx = itemHeightPx,
+            paddingPx = paddingPx
+        )
+    }
 
-        val bgRect = android.graphics.RectF(popupLeft, popupTop, popupLeft + popupWidth, popupTop + popupHeight)
+    private fun drawLongPressPopup(canvas: Canvas) {
+        if (!popupManager.isShowing) return
+        val options = popupManager.currentOptions
+        if (options.isEmpty()) return
+
+        val frame = popupFrame(options)
+        val cornerRadiusPx = POPUP_CORNER_RADIUS_DP * density
+        val itemGapPx = POPUP_ITEM_GAP_DP * density
+
+        // Appear animation (long-press spec): the popup scales up from the pressed key
+        // and fades in over ~90ms; while it runs, keep animating.
+        val elapsed = (android.os.SystemClock.uptimeMillis() - popupShowAnimationStartMs)
+            .coerceAtLeast(0L)
+        val progress = (elapsed.toFloat() / POPUP_APPEAR_ANIMATION_MS).coerceIn(0f, 1f)
+        val eased = 1f - (1f - progress) * (1f - progress)
+
+        canvas.save()
+        if (progress < 1f) {
+            val pivotX = frame.left + frame.width / 2f
+            val pivotY = frame.top + frame.height
+            val scale = 0.88f + 0.12f * eased
+            canvas.translate(pivotX, pivotY)
+            canvas.scale(scale, scale)
+            canvas.translate(-pivotX, -pivotY)
+        }
+        val drawAlpha = (255f * eased).toInt().coerceIn(0, 255)
+        keyPaint.alpha = drawAlpha
+        textPaint.alpha = drawAlpha
+
+        val bgRect = android.graphics.RectF(
+            frame.left,
+            frame.top,
+            frame.left + frame.width,
+            frame.top + frame.height
+        )
         keyPaint.color = ColorUtils.toArgbInt(tokens.colors.popupBackground)
         canvas.drawRoundRect(bgRect, cornerRadiusPx, cornerRadiusPx, keyPaint)
 
@@ -720,36 +868,40 @@ class KeyboardView(
         keyPaint.style = Paint.Style.FILL
 
         options.forEachIndexed { index, item ->
-            val col = if (rows == 1) index else index % cols
-            val row = if (rows == 1) 0 else index / cols
+            val col = if (frame.rows == 1) index else index % frame.cols
+            val row = if (frame.rows == 1) 0 else index / frame.cols
 
-            val itemLeft = popupLeft + paddingPx + col * itemWidthPx
-            val itemTop = popupTop + paddingPx + row * itemHeightPx
+            val itemLeft = frame.left + frame.paddingPx +
+                col * (frame.itemWidthPx + itemGapPx)
+            val itemTop = frame.top + frame.paddingPx +
+                row * (frame.itemHeightPx + itemGapPx)
 
             val isSelected = index == popupManager.selectedIndex
             if (isSelected) {
-                val pillInset = 4f * density
+                val pillInset = 3f * density
                 val pillRect = android.graphics.RectF(
                     itemLeft + pillInset,
                     itemTop + pillInset,
-                    itemLeft + itemWidthPx - pillInset,
-                    itemTop + itemHeightPx - pillInset
+                    itemLeft + frame.itemWidthPx - pillInset,
+                    itemTop + frame.itemHeightPx - pillInset
                 )
                 keyPaint.color = ColorUtils.toArgbInt(tokens.colors.accent)
-                canvas.drawRoundRect(pillRect, 10f * density, 10f * density, keyPaint)
+                canvas.drawRoundRect(pillRect, 9f * density, 9f * density, keyPaint)
             }
 
             textPaint.color = if (isSelected) onAccentColor else keyTextColor
-            val textSizeSp = if (isSelected) 24f else 20f
-            textPaint.textSize = TypedValue.applyDimension(
-                TypedValue.COMPLEX_UNIT_SP,
-                textSizeSp,
-                resources.displayMetrics
-            )
+            // Scale glyph with the (small) popup item so windows stay low-profile.
+            textPaint.textSize = frame.itemHeightPx * (if (isSelected) 0.56f else 0.48f)
 
-            val centerX = itemLeft + itemWidthPx / 2f
-            val centerY = itemTop + itemHeightPx / 2f - (textPaint.ascent() + textPaint.descent()) / 2f
+            val centerX = itemLeft + frame.itemWidthPx / 2f
+            val centerY = itemTop + frame.itemHeightPx / 2f - (textPaint.ascent() + textPaint.descent()) / 2f
             canvas.drawText(item, centerX, centerY, textPaint)
+        }
+        keyPaint.alpha = 255
+        textPaint.alpha = 255
+        canvas.restore()
+        if (progress < 1f) {
+            postInvalidateOnAnimation()
         }
     }
 
@@ -758,38 +910,20 @@ class KeyboardView(
         val options = popupManager.currentOptions
         if (options.isEmpty()) return
 
-        val itemWidthPx = 48f * density
-        val itemHeightPx = 48f * density
-        val paddingPx = 8f * density
+        val frame = popupFrame(options)
+        val itemGapPx = POPUP_ITEM_GAP_DP * density
 
-        val cols = if (options.size <= 6) options.size else ceil(options.size / 2f).toInt()
-        val rows = if (options.size <= 6) 1 else 2
-
-        val popupWidth = cols * itemWidthPx + 2 * paddingPx
-        val popupHeight = rows * itemHeightPx + 2 * paddingPx
-
-        val keyCenterX = pressedKeyX + pressedKeyWidth / 2f
-        val keyboardCenterX = width / 2f
-        var popupLeft = if (keyCenterX <= keyboardCenterX) {
-            pressedKeyX
-        } else {
-            pressedKeyX + pressedKeyWidth - popupWidth
-        }
-        val margin = 8f * density
-        val maxRight = width.toFloat() - margin
-        popupLeft = popupLeft.coerceIn(margin, max(margin, maxRight - popupWidth))
-
-        var popupTop = pressedKeyY - popupHeight - 10f * density
-        if (popupTop < margin) {
-            popupTop = pressedKeyY + pressedKeyHeight + 10f * density
-        }
-
-        val innerX = x - popupLeft - paddingPx
-        val innerY = y - popupTop - paddingPx
+        val innerX = x - frame.left - frame.paddingPx
+        val innerY = y - frame.top - frame.paddingPx
 
         val deadZone = 80f * density
-        val isWithin = x >= popupLeft - deadZone && x <= popupLeft + popupWidth + deadZone &&
-            y >= popupTop - deadZone && y <= popupTop + popupHeight + deadZone
+        // Horizontal dead zone keeps slide-selection smooth at the popup's side edges.
+        // Vertically, only a small tolerance below the popup is honored: a finger still
+        // on the base key (below the popup) must keep the selection empty so a plain
+        // release cancels instead of committing the first alternative.
+        val bottomTolerance = 8f * density
+        val isWithin = x >= frame.left - deadZone && x <= frame.left + frame.width + deadZone &&
+            y >= frame.top - deadZone && y <= frame.top + frame.height + bottomTolerance
 
         if (!isWithin) {
             if (popupManager.selectedIndex != -1) {
@@ -799,14 +933,18 @@ class KeyboardView(
             return
         }
 
-        val col = (innerX / itemWidthPx).toInt().coerceIn(0, cols - 1)
-        val row = (innerY / itemHeightPx).toInt().coerceIn(0, rows - 1)
-        val idx = if (rows == 1) col else row * cols + col
-        val newIndex = if (idx in options.indices) idx else options.lastIndex
+        val pitchX = frame.itemWidthPx + itemGapPx
+        val pitchY = frame.itemHeightPx + itemGapPx
+        val col = (innerX / pitchX).toInt().coerceIn(0, frame.cols - 1)
+        val row = (innerY / pitchY).toInt().coerceIn(0, frame.rows - 1)
+        val idx = if (frame.rows == 1) col else row * frame.cols + col
+        val newIndex = if (idx in options.indices) idx else -1
 
         if (newIndex != popupManager.selectedIndex) {
             popupManager.updateSelection(newIndex)
-            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            if (newIndex >= 0) {
+                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            }
             invalidate()
         }
     }
@@ -820,9 +958,12 @@ class KeyboardView(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        android.util.Log.d("SanskriptTouch", "onTouchEvent action=${event.actionMasked} x=${event.x} y=${event.y}")
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                if (calculatorOpen) {
+                    calculatorTouchDown(event)
+                    return true
+                }
                 touchDownX = event.x
                 touchDownY = event.y
                 touchDownRow = rowAtY(event.y)
@@ -838,14 +979,14 @@ class KeyboardView(
                     )
                 } else -1
 
-                android.util.Log.d("SanskriptLongPress", "ACTION_DOWN: x=${event.x}, y=${event.y}, row=$touchDownRow, numIndex=$pressedNumberIndex")
 
                 imePickerLongPressTriggered = false
 
-                if (touchDownRow == 8) {
-                    pressedArrowDirection = arrowIndexAt(event.x)
-                    dispatchArrows(event.x)
-                    touchHandler.postDelayed(arrowRepeatRunnable, 300)
+                if (touchDownRow == KeyboardStackGeometry.ARROW_ROW_INDEX) {
+                    pressedArrowDirection = arrowRowIndexAt(event.x)
+                    dispatchArrowDirection(pressedArrowDirection)
+                    performClick()
+                    touchHandler.postDelayed(arrowRepeatRunnable, ARROW_REPEAT_START_DELAY_MS)
                     return true
                 }
 
@@ -892,6 +1033,7 @@ class KeyboardView(
                         pressedKeyHeight = (measurement.rowHeightsDp[touchDownRow] * density).toFloat()
                         touchHandler.postDelayed(keyLongPressRunnable, longPressTimeoutMs)
                     } else if (touchDownRow == 6 && hitIndex == keys.size) {
+                        deleteRepeatCount = 0
                         touchHandler.postDelayed(deleteRepeat, 400)
                     }
                 } else if (touchDownRow == 7) {
@@ -925,6 +1067,10 @@ class KeyboardView(
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
+                if (calculatorOpen) {
+                    calculatorTouchMove(event)
+                    return true
+                }
                 if (touchDownRow == 2) {
                     val deltaX = event.x - suggestionTouchDownX
                     if (abs(deltaX) > 4f * density) {
@@ -932,8 +1078,8 @@ class KeyboardView(
                     }
                     if (isDraggingSuggestions) {
                         val contentWidth = (measurement.contentWidthDp * density).toFloat()
-                        val chipWidthPx = 92f * density
-                        val chipGapPx = 8f * density
+                        val chipWidthPx = SUGGESTION_CHIP_WIDTH_DP * density
+                        val chipGapPx = SUGGESTION_CHIP_GAP_DP * density
                         val totalWidth = currentSuggestions.size * (chipWidthPx + chipGapPx) - chipGapPx
                         val maxScrollX = maxOf(0f, totalWidth - contentWidth)
                         suggestionScrollX = (suggestionScrollXAtDown - deltaX).coerceIn(0f, maxScrollX)
@@ -944,14 +1090,14 @@ class KeyboardView(
 
                 val dist = hypot(event.x - touchDownX, event.y - touchDownY)
 
-                if (touchDownRow == 8) {
-                    val newDir = arrowIndexAt(event.x)
+                if (touchDownRow == KeyboardStackGeometry.ARROW_ROW_INDEX) {
+                    val newDir = arrowRowIndexAt(event.x)
                     if (newDir != pressedArrowDirection) {
                         touchHandler.removeCallbacks(arrowRepeatRunnable)
                         pressedArrowDirection = newDir
                         if (newDir >= 0) {
-                            dispatchArrows(event.x)
-                            touchHandler.postDelayed(arrowRepeatRunnable, 300)
+                            dispatchArrowDirection(newDir)
+                            touchHandler.postDelayed(arrowRepeatRunnable, ARROW_REPEAT_START_DELAY_MS)
                         }
                     }
                 }
@@ -970,6 +1116,10 @@ class KeyboardView(
                 return true
             }
             MotionEvent.ACTION_UP -> {
+                if (calculatorOpen) {
+                    calculatorTouchUp(event)
+                    return true
+                }
                 touchHandler.removeCallbacks(keyLongPressRunnable)
                 touchHandler.removeCallbacks(imePickerLongPress)
                 touchHandler.removeCallbacks(deleteRepeat)
@@ -979,8 +1129,8 @@ class KeyboardView(
                 if (touchDownRow == 2) {
                     if (!isDraggingSuggestions) {
                         val startX = (measurement.contentStartDp * density).toFloat()
-                        val chipWidthPx = 92f * density
-                        val chipGapPx = 8f * density
+                        val chipWidthPx = SUGGESTION_CHIP_WIDTH_DP * density
+                        val chipGapPx = SUGGESTION_CHIP_GAP_DP * density
                         val clickedX = event.x - startX + suggestionScrollX
                         val index = (clickedX / (chipWidthPx + chipGapPx)).toInt()
                         val suggestion = currentSuggestions.getOrNull(index)
@@ -1010,9 +1160,13 @@ class KeyboardView(
                     return true
                 }
 
-                if (!imePickerLongPressTriggered &&
-                    !longPressTriggered &&
-                    touchDownRow >= 0
+                // Arrow row already fired its move on ACTION_DOWN (with repeat while held);
+                // re-dispatching here would move the cursor twice per tap (regression: "1ab").
+                if (KeyboardStackGeometry.shouldDispatchInputOnUp(
+                        touchDownRow = touchDownRow,
+                        longPressTriggered = longPressTriggered,
+                        imePickerTriggered = imePickerLongPressTriggered
+                    )
                 ) {
                     dispatchInputAt(touchDownX, event.y, overrideRow = touchDownRow)
                     performClick()
@@ -1023,6 +1177,11 @@ class KeyboardView(
                 return true
             }
             MotionEvent.ACTION_CANCEL -> {
+                if (calculatorOpen) {
+                    calculatorPressedKey = -1
+                    invalidate()
+                    return true
+                }
                 touchHandler.removeCallbacks(keyLongPressRunnable)
                 touchHandler.removeCallbacks(imePickerLongPress)
                 touchHandler.removeCallbacks(deleteRepeat)
@@ -1078,10 +1237,23 @@ class KeyboardView(
     private fun dispatchInputAt(x: Float, y: Float, overrideRow: Int = -1) {
         val row = if (overrideRow >= 0) overrideRow else rowAtY(y)
         when (row) {
+            0 -> dispatchToolbarTap(x)
             3 -> dispatchNumber(x)
             4, 5, 6 -> dispatchLetter(row, x)
             7 -> dispatchBottomRow(x)
-            8 -> dispatchArrows(x)
+            8 -> dispatchArrowDirection(arrowRowIndexAt(x))
+        }
+    }
+
+    /** Routes a toolbar icon tap. Only wired tools act; the rest stay visual (registry). */
+    private fun dispatchToolbarTap(x: Float) {
+        val startX = (measurement.contentStartDp * density).toFloat()
+        val contentWidth = (measurement.contentWidthDp * density).toFloat()
+        val slotWidth = contentWidth / DefaultToolbar.SLOT_COUNT
+        val index = (((x - startX) / slotWidth).toInt()).coerceIn(0, DefaultToolbar.slots.size - 1)
+        if (DefaultToolbar.slots[index] == ToolbarTool.CALCULATOR) {
+            openCalculator()
+            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         }
     }
 
@@ -1116,21 +1288,20 @@ class KeyboardView(
             inputTarget.sendText(charToSend)
             shiftState.handleLetterComposed()
             invalidate()
-        } else if (row == 6 && (hitIndex == -1 || pressedHitIndex == -1)) {
+        } else if (row == 6 && hitIndex == keys.size) {
+            // Backspace clears an active text selection whole (owner request), else it
+            // steps back one character. [InputTarget.deleteBackward] owns that decision.
+            inputTarget.deleteBackward()
+            invalidate()
+        } else if (row == 6 && hitIndex == -1 && pressedHitIndex == -1) {
+            // Shift zone only (letterKeyIndexAtDp returns -1 for Shift). The backspace
+            // zone reports keys.size and must never reach this transform branch.
             val selected = inputTarget.getSelectedText()
             if (!selected.isNullOrEmpty() && shiftState.transformSelectedTextEnabled) {
                 val transformed = TextTransformUtils.nextTransformedText(selected)
                 inputTarget.replaceSelectedText(transformed)
             } else {
                 shiftState.handleShiftTap(System.currentTimeMillis())
-            }
-            invalidate()
-        } else if (row == 6 && hitIndex == keys.size) {
-            val selected = inputTarget.getSelectedText()
-            if (!selected.isNullOrEmpty()) {
-                inputTarget.replaceSelectedText("")
-            } else {
-                inputTarget.deleteBackward()
             }
             invalidate()
         }
@@ -1161,18 +1332,21 @@ class KeyboardView(
         invalidate()
     }
 
-    private fun arrowIndexAt(x: Float): Int {
-        val width = (measurement.contentWidthDp * density).coerceAtLeast(1.0)
-        return ((x - measurement.contentStartDp * density) / (width / 4f)).toInt().coerceIn(0, 3)
-    }
+    /**
+     * Resolves an x coordinate on the sparse arrow row to `0` (left arrow), `1` (right
+     * arrow), or `-1` (empty center), sharing [KeyboardStackGeometry.arrowKeyIndexAtDp]
+     * with the drawn key edges so hit targets match visuals exactly.
+     */
+    private fun arrowRowIndexAt(x: Float): Int =
+        KeyboardStackGeometry.arrowKeyIndexAtDp(
+            xDp = (x / density).toDouble(),
+            measurement = measurement
+        )
 
-    private fun dispatchArrows(x: Float) {
-        val index = arrowIndexAt(x)
-        when (index) {
+    private fun dispatchArrowDirection(direction: Int) {
+        when (direction) {
             0 -> inputTarget.moveLeft()
             1 -> inputTarget.moveRight()
-            2 -> inputTarget.moveUp()
-            3 -> inputTarget.moveDown()
         }
     }
 
@@ -1213,7 +1387,7 @@ class KeyboardView(
             )
             2 -> drawSuggestionRow(canvas, top, height)
             3 -> drawKeyRow(canvas, top, height, numberLabels)
-            4 -> drawLayoutRow(canvas, top, height, layout.rows[0], isTopRow = true)
+            4 -> drawLayoutRow(canvas, top, height, layout.rows[0])
             5 -> drawLayoutRow(canvas, top, height, layout.rows[1])
             6 -> drawShiftLetterRow(canvas, top, height, layout.rows[2])
             7 -> drawBottomRow(canvas, top, height)
@@ -1271,39 +1445,49 @@ class KeyboardView(
         }
     }
 
+    /**
+     * Draws the scrollable suggestion strip (owner request): one pill per candidate,
+     * laid out left-to-right at a fixed pitch and offset by [suggestionScrollX]. The
+     * strip clips to the content area and shares its chip metrics with the touch
+     * handler, so taps land exactly on the drawn pills.
+     */
     private fun drawSuggestionRow(canvas: Canvas, top: Float, height: Float) {
         drawRowBackground(canvas, top, height, suggestionColor)
         val startX = (measurement.contentStartDp * density).toFloat()
         val contentWidth = (measurement.contentWidthDp * density).toFloat()
-        val gap = (measurement.keySpacingDp * density).toFloat()
-        val slotWidth = (contentWidth - 2f * gap) / 3f
-        for (index in 0 until 3) {
-            val slotLeft = startX + index * (slotWidth + gap)
-            val centerX = slotLeft + slotWidth / 2f
+        val chipWidthPx = SUGGESTION_CHIP_WIDTH_DP * density
+        val chipGapPx = SUGGESTION_CHIP_GAP_DP * density
+        val pillTop = top + height * 0.15f
+        val pillBottom = top + height * 0.85f
+        val pillRadius = (pillBottom - pillTop) / 2f
+
+        canvas.save()
+        canvas.clipRect(startX, top, startX + contentWidth, top + height)
+        currentSuggestions.forEachIndexed { index, suggestion ->
+            if (suggestion.isEmpty()) return@forEachIndexed
+            val chipLeft = startX + index * (chipWidthPx + chipGapPx) - suggestionScrollX
+            if (chipLeft > startX + contentWidth || chipLeft + chipWidthPx < startX) {
+                return@forEachIndexed
+            }
             keyPaint.color = keyColor
-            val pillTop = top + height * 0.15f
-            val pillBottom = top + height * 0.85f
-            val pillRadius = (pillBottom - pillTop) / 2f
             canvas.drawRoundRect(
-                slotLeft,
+                chipLeft,
                 pillTop,
-                slotLeft + slotWidth,
+                chipLeft + chipWidthPx,
                 pillBottom,
                 pillRadius,
                 pillRadius,
                 keyPaint
             )
-            val suggestion = currentSuggestions.getOrNull(index) ?: ""
-            if (suggestion.isNotEmpty()) {
-                textPaint.color = suggestionTextColor
-                textPaint.textSize = TypedValue.applyDimension(
-                    TypedValue.COMPLEX_UNIT_SP,
-                    if (index == 1) 16f else 15f,
-                    resources.displayMetrics
-                )
-                drawCenteredText(canvas, suggestion, centerX, top, height)
-            }
+            textPaint.color = suggestionTextColor
+            textPaint.textSize = TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_SP,
+                15f,
+                resources.displayMetrics
+            )
+            drawCenteredText(canvas, suggestion, chipLeft + chipWidthPx / 2f, top, height)
         }
+        canvas.restore()
     }
 
     private fun drawKeyRow(canvas: Canvas, top: Float, height: Float, labels: List<String>) {
@@ -1326,8 +1510,7 @@ class KeyboardView(
         canvas: Canvas,
         top: Float,
         height: Float,
-        keys: List<LayoutKey>,
-        isTopRow: Boolean = false
+        keys: List<LayoutKey>
     ) {
         val startX = (measurement.contentStartDp * density).toFloat()
         val gap = (measurement.keySpacingDp * density).toFloat()
@@ -1338,21 +1521,6 @@ class KeyboardView(
             val labelToDraw = if (isUppercase) key.label.uppercase() else key.label.lowercase()
             val keyWidth = key.width.toFloat() * unitWidth
             drawKey(canvas, left, top, keyWidth, height, labelToDraw)
-
-            if (isTopRow && index in 0..9) {
-                val numberHint = if (index == 9) "0" else (index + 1).toString()
-                textPaint.textSize = minOf(
-                    TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 10f, resources.displayMetrics),
-                    height * 0.28f
-                )
-                textPaint.color = secondaryTextColor
-                canvas.drawText(
-                    numberHint,
-                    left + keyWidth * 0.80f,
-                    top + height * 0.33f,
-                    textPaint
-                )
-            }
         }
     }
 
@@ -1404,7 +1572,10 @@ class KeyboardView(
         val gap = (measurement.keySpacingDp * density).toFloat()
         val startX = (measurement.contentStartDp * density).toFloat()
         val contentWidth = (measurement.contentWidthDp * density).toFloat()
-        val unitWidth = (contentWidth - 6f * gap) / 11.7f
+        // Must match the hit-test and KeyboardStackGeometry.bottomRowUnitWidthDp: divide by the
+        // live weight total so "#" and Enter land exactly on contentStart/contentWidth edges
+        // (aligned with the arrow row) instead of overflowing the content area.
+        val unitWidth = (contentWidth - (bottomLabels.size - 1) * gap) / bottomWeightTotal
         val spacebarWidth = bottomRowWeights[3] * unitWidth
         val spacebarLeft = startX + (contentWidth - spacebarWidth) / 2f
 
@@ -1467,18 +1638,49 @@ class KeyboardView(
     private fun drawArrowRow(canvas: Canvas, top: Float, height: Float) {
         val startX = (measurement.contentStartDp * density).toFloat()
         val contentWidth = (measurement.contentWidthDp * density).toFloat()
-        val unitWidth = (KeyboardStackGeometry.arrowRowUnitWidthDp(measurement, geometry.letterColumns) * density).toFloat()
-        val arrowWidth = 1.6f * unitWidth
-        drawKey(canvas, startX, top, arrowWidth, height, "◀", true, geometry.iconSize)
+        // Same width as "#" and Enter so the keyboard's edge columns stay balanced.
+        val arrowWidth = (KeyboardStackGeometry.edgeKeyWidthDp(measurement) * density).toFloat()
+        val glyphPx = minOf(height * 0.54f, arrowWidth * 0.58f)
+
+        val leftPressed = pressedArrowDirection == 0
         drawKey(
             canvas,
-            startX + contentWidth - arrowWidth,
+            startX,
             top,
             arrowWidth,
             height,
-            "▶",
+            "",
             true,
-            geometry.iconSize
+            customBgColor = if (leftPressed) accentColor else null
+        )
+        keyGlyphPainter.draw(
+            canvas,
+            KeyGlyph.ARROW_LEFT,
+            startX + arrowWidth / 2f,
+            top + height / 2f,
+            glyphPx,
+            if (leftPressed) onAccentColor else keyTextColor
+        )
+
+        val rightLeft = startX + contentWidth - arrowWidth
+        val rightPressed = pressedArrowDirection == 1
+        drawKey(
+            canvas,
+            rightLeft,
+            top,
+            arrowWidth,
+            height,
+            "",
+            true,
+            customBgColor = if (rightPressed) accentColor else null
+        )
+        keyGlyphPainter.draw(
+            canvas,
+            KeyGlyph.ARROW_RIGHT,
+            rightLeft + arrowWidth / 2f,
+            top + height / 2f,
+            glyphPx,
+            if (rightPressed) onAccentColor else keyTextColor
         )
     }
 
@@ -1495,14 +1697,9 @@ class KeyboardView(
         customTextColor: Int? = null
     ) {
         keyPaint.color = customBgColor ?: if (function) functionColor else keyColor
-        // Reference shape language (CR-0002): keys at least as wide as they are tall draw
-        // as full stadium pills; narrower keys draw as rounded squares with the theme
-        // corner radius.
-        val radius = if (keyWidth >= keyHeight) {
-            minOf(keyHeight / 2f, keyWidth / 2f)
-        } else {
-            minOf(keyRadiusPx, keyHeight / 2f, keyWidth / 2f)
-        }
+        // Shape language: square keycaps with soft rounded corners (owner request), like the
+        // reference keyboard's clean near-square keys — not full stadium pills.
+        val radius = KEYCAP_CORNER_RADIUS_DP * density
         canvas.drawRoundRect(
             left,
             top,
@@ -1528,6 +1725,299 @@ class KeyboardView(
         }
     }
 
+    // --- Scientific calculator panel (TL01/MF01) --------------------------------------
+
+    private val FUNCTION_TOKENS = listOf("sin(", "cos(", "tan(", "ln(", "log(", "√(")
+
+    private val calculatorKeys = listOf(
+        "sin", "cos", "tan", "ln", "log", "√",
+        "(", ")", "^", "!", "π", "e",
+        "7", "8", "9", "÷", "C", "⌫",
+        "4", "5", "6", "×", "%", "ans",
+        "1", "2", "3", "−", ".", "=",
+        "0", "+"
+    )
+
+    private fun calculatorDisplayRect(): android.graphics.RectF {
+        val startX = (measurement.contentStartDp * density).toFloat()
+        val contentWidth = (measurement.contentWidthDp * density).toFloat()
+        return android.graphics.RectF(
+            startX,
+            CALC_DISPLAY_TOP_DP * density,
+            startX + contentWidth,
+            (CALC_DISPLAY_TOP_DP + CALC_DISPLAY_HEIGHT_DP) * density
+        )
+    }
+
+    /** Rect of keypad key [index] (0..31) or the wide insert key ([CALC_INSERT_KEY]). */
+    private fun calculatorKeyRect(index: Int): android.graphics.RectF {
+        val startX = (measurement.contentStartDp * density).toFloat()
+        val contentWidth = (measurement.contentWidthDp * density).toFloat()
+        val gap = (measurement.keySpacingDp * density).toFloat()
+        val keyWidth = (contentWidth - 5 * gap) / CALC_COLS
+        val keypadTop = calculatorDisplayRect().bottom + CALC_KEYPAD_GAP_DP * density
+        // Keep the keypad inside the keyboard stack (above the navigation-bar inset) so the
+        // bottom row never lands in the system gesture zone or under the nav bar.
+        val stackBottom = (measurement.stackHeightDp * density).toFloat()
+        val keypadHeight = stackBottom - keypadTop - CALC_PADDING_DP * density
+        val keyHeight = (keypadHeight - (CALC_ROWS - 1) * gap) / CALC_ROWS
+        val row = if (index == CALC_INSERT_KEY) 5 else index / CALC_COLS
+        val col = if (index == CALC_INSERT_KEY) 2 else index % CALC_COLS
+        val spanCols = if (index == CALC_INSERT_KEY) 4 else 1
+        val left = startX + col * (keyWidth + gap)
+        val width = spanCols * keyWidth + (spanCols - 1) * gap
+        return android.graphics.RectF(left, keypadTop + row * (keyHeight + gap), left + width, 0f)
+            .also { it.bottom = it.top + keyHeight }
+    }
+
+    /** Hit-tests a calculator key; [CALC_INSERT_KEY] for the wide insert key, -1 if none. */
+    private fun calculatorKeyAt(x: Float, y: Float): Int {
+        for (index in 0 until CALC_COLS * CALC_COLS) {
+            val row = index / CALC_COLS
+            val col = index % CALC_COLS
+            if (row == 5 && col >= 2) continue
+            if (calculatorKeyRect(index).contains(x, y)) return index
+        }
+        if (calculatorKeyRect(CALC_INSERT_KEY).contains(x, y)) return CALC_INSERT_KEY
+        return -1
+    }
+
+    private fun calculatorCloseChipRect(display: android.graphics.RectF): android.graphics.RectF =
+        android.graphics.RectF(
+            display.left + CALC_DISPLAY_PAD_DP * density,
+            display.centerY() - CALC_CHIP_SIZE_DP * density / 2f,
+            display.left + CALC_DISPLAY_PAD_DP * density + CALC_CHIP_SIZE_DP * density,
+            display.centerY() + CALC_CHIP_SIZE_DP * density / 2f
+        )
+
+    private fun calculatorDegChipRect(display: android.graphics.RectF): android.graphics.RectF {
+        val close = calculatorCloseChipRect(display)
+        return android.graphics.RectF(
+            close.right + CALC_CHIP_GAP_DP * density,
+            display.centerY() - CALC_CHIP_SIZE_DP * density / 2f,
+            close.right + CALC_CHIP_GAP_DP * density + CALC_DEG_CHIP_WIDTH_DP * density,
+            display.centerY() + CALC_CHIP_SIZE_DP * density / 2f
+        )
+    }
+
+    /** Live evaluation for the display: (text, isError). */
+    private fun calculatorLiveResult(): Pair<String, Boolean> {
+        if (calculatorExpression.isEmpty()) return "" to false
+        return try {
+            val value = ScientificCalculator.evaluate(
+                calculatorExpression.toString(),
+                if (calculatorDegrees) ScientificCalculator.AngleMode.DEGREES
+                else ScientificCalculator.AngleMode.RADIANS,
+                calculatorAns
+            )
+            ScientificCalculator.format(value) to false
+        } catch (_: ScientificCalculator.EvaluationException) {
+            "Can't evaluate" to true
+        }
+    }
+
+    private fun calculatorTouchDown(event: MotionEvent) {
+        val display = calculatorDisplayRect()
+        calculatorPressedKey = when {
+            calculatorCloseChipRect(display).contains(event.x, event.y) -> -2
+            calculatorDegChipRect(display).contains(event.x, event.y) -> -3
+            else -> calculatorKeyAt(event.x, event.y)
+        }
+        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        invalidate()
+    }
+
+    private fun calculatorTouchMove(event: MotionEvent) {
+        val display = calculatorDisplayRect()
+        val pressed = when {
+            calculatorCloseChipRect(display).contains(event.x, event.y) -> -2
+            calculatorDegChipRect(display).contains(event.x, event.y) -> -3
+            else -> calculatorKeyAt(event.x, event.y)
+        }
+        if (pressed != calculatorPressedKey) {
+            calculatorPressedKey = pressed
+            invalidate()
+        }
+    }
+
+    private fun calculatorTouchUp(event: MotionEvent) {
+        val pressed = calculatorPressedKey
+        calculatorPressedKey = -1
+        val display = calculatorDisplayRect()
+        when {
+            calculatorCloseChipRect(display).contains(event.x, event.y) &&
+                pressed == -2 -> closeCalculator()
+
+            calculatorDegChipRect(display).contains(event.x, event.y) &&
+                pressed == -3 -> {
+                calculatorDegrees = !calculatorDegrees
+                invalidate()
+            }
+
+            pressed == CALC_INSERT_KEY -> {
+                val (resultText, isError) = calculatorLiveResult()
+                if (!isError && resultText.isNotEmpty()) {
+                    inputTarget.sendText(resultText)
+                    calculatorAns = ScientificCalculator.evaluate(
+                        calculatorExpression.toString(),
+                        if (calculatorDegrees) ScientificCalculator.AngleMode.DEGREES
+                        else ScientificCalculator.AngleMode.RADIANS,
+                        calculatorAns
+                    )
+                    closeCalculator()
+                }
+            }
+
+            pressed >= 0 -> {
+                applyCalculatorKey(calculatorKeys[pressed])
+                invalidate()
+            }
+        }
+    }
+
+    /** Appends [label]'s token, or handles C / ⌫ / =. */
+    private fun applyCalculatorKey(label: String) {
+        when (label) {
+            "C" -> calculatorExpression.clear()
+            "⌫" -> calculatorBackspace()
+            "=" -> {
+                val (resultText, isError) = calculatorLiveResult()
+                if (!isError && resultText.isNotEmpty()) {
+                    calculatorAns = ScientificCalculator.evaluate(
+                        calculatorExpression.toString(),
+                        if (calculatorDegrees) ScientificCalculator.AngleMode.DEGREES
+                        else ScientificCalculator.AngleMode.RADIANS,
+                        calculatorAns
+                    )
+                }
+            }
+            "sin", "cos", "tan", "ln", "log" -> appendCalculator("$label(")
+            "√" -> appendCalculator("√(")
+            else -> appendCalculator(label)
+        }
+    }
+
+    private fun appendCalculator(token: String) {
+        if (calculatorExpression.length + token.length <= CALC_MAX_EXPRESSION_CHARS) {
+            calculatorExpression.append(token)
+        }
+    }
+
+    /** Removes one token: a function call opener, "ans", or a single character. */
+    private fun calculatorBackspace() {
+        val text = calculatorExpression.toString()
+        val functionToken = FUNCTION_TOKENS.lastOrNull { text.endsWith(it) }
+        when {
+            functionToken != null -> calculatorExpression.setLength(text.length - functionToken.length)
+            text.endsWith("ans") -> calculatorExpression.setLength(text.length - 3)
+            text.isNotEmpty() -> calculatorExpression.setLength(text.length - 1)
+        }
+    }
+
+    private fun drawCalculatorPanel(canvas: Canvas) {
+        keyPaint.color = panelBgColor
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), keyPaint)
+
+        val display = calculatorDisplayRect()
+        val displayRadius = CALC_DISPLAY_RADIUS_DP * density
+        keyPaint.color = panelSurfaceColor
+        canvas.drawRoundRect(display, displayRadius, displayRadius, keyPaint)
+
+        // Close chip ("✕") and angle-mode chip sit left inside the display block.
+        val closeRect = calculatorCloseChipRect(display)
+        keyPaint.color = keyboardColor
+        canvas.drawCircle(closeRect.centerX(), closeRect.centerY(), closeRect.width() / 2f, keyPaint)
+        textPaint.color = panelSecondaryColor
+        textPaint.textSize = CALC_CHIP_TEXT_SP * density
+        canvas.drawText("✕", closeRect.centerX(), closeRect.centerY() + CALC_CHIP_TEXT_SP * density * 0.36f, textPaint)
+
+        val degRect = calculatorDegChipRect(display)
+        keyPaint.color = keyboardColor
+        canvas.drawRoundRect(degRect, degRect.height() / 2f, degRect.height() / 2f, keyPaint)
+        canvas.drawText(
+            if (calculatorDegrees) "DEG" else "RAD",
+            degRect.centerX(),
+            degRect.centerY() + CALC_CHIP_TEXT_SP * density * 0.36f,
+            textPaint
+        )
+
+        val (resultText, isError) = calculatorLiveResult()
+        val exprText = calculatorExpression.toString()
+        if (exprText.isNotEmpty()) {
+            textPaint.color = panelSecondaryColor
+            textPaint.textSize = CALC_EXPR_TEXT_SP * density
+            textPaint.textAlign = Paint.Align.RIGHT
+            canvas.save()
+            canvas.clipRect(display)
+            canvas.drawText(exprText, display.right - CALC_DISPLAY_PAD_DP * density, display.top + CALC_EXPR_BASELINE_DP * density, textPaint)
+            canvas.restore()
+        }
+        if (resultText.isNotEmpty()) {
+            textPaint.color = if (isError) dangerColor else panelTextColor
+            textPaint.textSize = CALC_RESULT_TEXT_SP * density
+            textPaint.isFakeBoldText = !isError
+            textPaint.textAlign = Paint.Align.RIGHT
+            canvas.save()
+            canvas.clipRect(display)
+            canvas.drawText(resultText, display.right - CALC_DISPLAY_PAD_DP * density, display.top + CALC_RESULT_BASELINE_DP * density, textPaint)
+            canvas.restore()
+            textPaint.isFakeBoldText = false
+            textPaint.textAlign = Paint.Align.CENTER
+        }
+
+        // Keypad: 6 × 6 grid; the insert key spans the last row's right four columns.
+        for (index in calculatorKeys.indices) {
+            if (index / CALC_COLS == 5 && index % CALC_COLS >= 2) continue
+            drawCalculatorKey(canvas, index, calculatorKeys[index])
+        }
+        drawCalculatorInsertKey(canvas)
+    }
+
+    private fun drawCalculatorKey(canvas: Canvas, index: Int, label: String) {
+        val rect = calculatorKeyRect(index)
+        val pressed = index == calculatorPressedKey
+        val isAccent = label == "="
+        drawKey(
+            canvas = canvas,
+            left = rect.left,
+            top = rect.top,
+            keyWidth = rect.width(),
+            keyHeight = rect.height(),
+            label = label,
+            function = true,
+            labelTextSizeSp = CALC_KEY_TEXT_SP,
+            customBgColor = when {
+                pressed -> accentColor
+                isAccent -> accentColor
+                else -> null
+            },
+            customTextColor = if (pressed || isAccent) onAccentColor else panelTextColor
+        )
+    }
+
+    private fun drawCalculatorInsertKey(canvas: Canvas) {
+        val rect = calculatorKeyRect(CALC_INSERT_KEY)
+        val pressed = calculatorPressedKey == CALC_INSERT_KEY
+        drawKey(
+            canvas = canvas,
+            left = rect.left,
+            top = rect.top,
+            keyWidth = rect.width(),
+            keyHeight = rect.height(),
+            label = "",
+            function = true,
+            customBgColor = if (pressed) onAccentColor else panelTextColor
+        )
+        keyGlyphPainter.draw(
+            canvas,
+            KeyGlyph.RETURN,
+            rect.centerX(),
+            rect.centerY(),
+            minOf(rect.height() * 0.5f, rect.width() * 0.3f),
+            if (pressed) accentColor else panelBgColor
+        )
+    }
+
     private fun drawRowBackground(canvas: Canvas, top: Float, height: Float, color: Int) {
         keyPaint.color = color
         canvas.drawRect(0f, top, width.toFloat(), top + height, keyPaint)
@@ -1543,7 +2033,55 @@ class KeyboardView(
     }
 
     private companion object {
-        /** Largest legend size as a fraction of key height on standard keys. */
-        const val LEGEND_HEIGHT_RATIO = 0.56f
+        /**
+         * Largest legend size as a fraction of key height; 0.65 puts cap height at the
+         * reference's ~46% of the keycap (CR-0002 follow-up key-look match).
+         */
+        const val LEGEND_HEIGHT_RATIO = 0.65f
+
+        /** Square-keycap corner radius (owner request: square keys, rounded corners). */
+        const val KEYCAP_CORNER_RADIUS_DP = 7f
+
+        /** Cursor-arrow long-press repeat timing (owner request). */
+        const val ARROW_REPEAT_START_DELAY_MS = 300L
+        const val ARROW_REPEAT_INTERVAL_MS = 140L
+
+        /** Backspace repeat: character steps, then whole-word steps on long holds. */
+        const val DELETE_CHAR_REPEAT_INTERVAL_MS = 60L
+        const val DELETE_WORD_REPEAT_THRESHOLD = 8
+        const val DELETE_WORD_REPEAT_INTERVAL_MS = 200L
+
+        /** Compact long-press popup metrics (owner request: small, low-profile windows). */
+        const val POPUP_ITEM_SIZE_DP = 32f
+        const val POPUP_ITEM_GAP_DP = 3f
+        const val POPUP_PADDING_DP = 6f
+        const val POPUP_CORNER_RADIUS_DP = 12f
+        const val POPUP_MAX_SINGLE_ROW_ITEMS = 10
+        const val POPUP_APPEAR_ANIMATION_MS = 90f
+
+        /** Scrollable suggestion strip metrics, shared by draw and touch. */
+        const val SUGGESTION_CHIP_WIDTH_DP = 92f
+        const val SUGGESTION_CHIP_GAP_DP = 8f
+
+        /** Scientific calculator panel metrics (TL01/MF01). */
+        const val CALC_COLS = 6
+        const val CALC_ROWS = 6
+        const val CALC_INSERT_KEY = 100
+        const val CALC_DISPLAY_TOP_DP = 6
+        const val CALC_DISPLAY_HEIGHT_DP = 50
+        const val CALC_DISPLAY_RADIUS_DP = 14
+        const val CALC_DISPLAY_PAD_DP = 12
+        const val CALC_EXPR_BASELINE_DP = 18
+        const val CALC_RESULT_BASELINE_DP = 44
+        const val CALC_KEYPAD_GAP_DP = 6
+        const val CALC_PADDING_DP = 8
+        const val CALC_CHIP_SIZE_DP = 30
+        const val CALC_CHIP_GAP_DP = 6
+        const val CALC_DEG_CHIP_WIDTH_DP = 52
+        const val CALC_CHIP_TEXT_SP = 11f
+        const val CALC_KEY_TEXT_SP = 15.0
+        const val CALC_EXPR_TEXT_SP = 15f
+        const val CALC_RESULT_TEXT_SP = 26f
+        const val CALC_MAX_EXPRESSION_CHARS = 120
     }
 }

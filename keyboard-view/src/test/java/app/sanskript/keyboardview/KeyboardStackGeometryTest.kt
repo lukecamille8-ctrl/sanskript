@@ -14,11 +14,13 @@ class KeyboardStackGeometryTest {
 
     @Test
     fun allPresetsMatchDocumentedStackHeights() {
+        // CR-0002 follow-up: the toolbar row grew to 46dp and the cursor-arrow row (R9)
+        // is now visible in COMFORT and BALANCED (owner request: arrows in their own row).
         val expected = mapOf(
-            KeyboardPreset.COMFORT to 382.0,
-            KeyboardPreset.BALANCED to 346.0,
-            KeyboardPreset.MINIMAL to 306.0,
-            KeyboardPreset.FOCUS to 256.0
+            KeyboardPreset.COMFORT to 420.0,
+            KeyboardPreset.BALANCED to 384.0,
+            KeyboardPreset.MINIMAL to 338.0,
+            KeyboardPreset.FOCUS to 288.0
         )
 
         for ((preset, expectedHeight) in expected) {
@@ -155,19 +157,30 @@ class KeyboardStackGeometryTest {
         assertEquals(1.9f, bottomRowWeights[6], 0.001f)
         assertEquals(4.0f, bottomRowWeights[3], 0.001f)
         assertTrue("Space must remain the widest key", bottomRowWeights[3] > bottomRowWeights[6])
-        assertEquals(11.7f, bottomRowWeights.sum(), 0.001f)
+        assertEquals(12.2f, bottomRowWeights.sum(), 0.001f)
     }
 
     @Test
     fun arrowRowTargetsMeetMinimumFortyEightDpWidth() {
         val m = KeyboardStackGeometry.measure(320.0, 568.0, KeyboardPreset.COMFORT, tokens)
-        val leftHit = KeyboardStackGeometry.arrowKeyIndexAtDp(47.0, m, 10)
-        val rightHit = KeyboardStackGeometry.arrowKeyIndexAtDp(320.0 - 47.0, m, 10)
-        val centerHit = KeyboardStackGeometry.arrowKeyIndexAtDp(160.0, m, 10)
+        val leftHit = KeyboardStackGeometry.arrowKeyIndexAtDp(47.0, m)
+        val rightHit = KeyboardStackGeometry.arrowKeyIndexAtDp(320.0 - 47.0, m)
+        val centerHit = KeyboardStackGeometry.arrowKeyIndexAtDp(160.0, m)
 
         assertEquals(0, leftHit)
         assertEquals(1, rightHit)
         assertEquals(-1, centerHit)
+    }
+
+    @Test
+    fun edgeKeysShareOneBalancedWidth() {
+        // Owner request: "#", Enter, and both cursor arrows render at the same width.
+        val m = KeyboardStackGeometry.measure(411.0, 866.0, KeyboardPreset.COMFORT, tokens)
+        assertEquals(bottomRowWeights[0], bottomRowWeights[6], 0.001f)
+        val arrowWidth = KeyboardStackGeometry.edgeKeyWidthDp(m)
+        val bottomUnit = KeyboardStackGeometry.bottomRowUnitWidthDp(m)
+        assertEquals(bottomRowWeights[6] * bottomUnit, arrowWidth, 0.0001)
+        assertTrue("Edge keys stay reachable (>= 48dp)", arrowWidth >= 48.0)
     }
 
     @Test
@@ -250,6 +263,35 @@ class KeyboardStackGeometryTest {
         assertTrue(target.operations.contains("enter"))
         assertTrue(target.operations.contains("delete"))
     }
+
+    @Test
+    fun backspaceZoneOnShiftRowResolvesToDeleteNotShift() {
+        // Regression: tapping Backspace with selected text ran the Shift transform branch
+        // because the delete zone reported -1 (Shift) in some dispatch paths. The delete
+        // zone must always report keys.size so dispatchLetter deletes instead.
+        val m = KeyboardStackGeometry.measure(411.0, 914.0, KeyboardPreset.COMFORT, tokens)
+        val keys = layout.rows[2]
+        val unitWidth = KeyboardStackGeometry.shiftLetterUnitWidthDp(m, 10)
+        val gap = m.keySpacingDp
+        val deleteLeft = m.contentStartDp + 8.5 * unitWidth + (keys.size + 1) * gap
+        val deleteRight = deleteLeft + 1.5 * unitWidth
+        val step = (deleteRight - deleteLeft) / 8.0
+        var x = deleteLeft + 0.2
+        while (x < deleteRight - 0.2) {
+            assertEquals(
+                "x=$x in delete zone must hit Delete",
+                keys.size,
+                KeyboardStackGeometry.letterKeyIndexAtDp(x, 6, keys, m, 10)
+            )
+            x += step
+        }
+        // And the Shift zone must still report -1 (Shift), never a letter.
+        val shiftMid = m.contentStartDp + 0.75 * unitWidth
+        assertEquals(
+            -1,
+            KeyboardStackGeometry.letterKeyIndexAtDp(shiftMid, 6, keys, m, 10)
+        )
+    }
 }
 
 private class RecordingInputTarget : InputTarget {
@@ -307,4 +349,5 @@ private class RecordingInputTarget : InputTarget {
         operations.add("moveDown")
         return true
     }
+
 }

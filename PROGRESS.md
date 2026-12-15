@@ -8,6 +8,9 @@
   - Keyboard UI polish (v1.4 7-icon toolbar & icon-first bottom row)
   - Stage 3: Host engines (geometry layouts + Gaussian touch model, trie dict/LM, probability-aware beam decoder, regression fixtures, mistake memory, correction lock, suggestion policy, punctuation, glide, typing policy, text tools, Keyboard Lab report) (`T01–T11`, `T13–T19`, `T21`, `T25`, `T29`, `T31`, `T35`, `T40`, `K22`, `K31`, `AL01–AL07`)
   - CR-0002: Paper palette resampled from owner's reference screenshot; stadium-pill key shapes (13dp radius on narrow keys); toolbar glyph proportions (ink ≈38-40% row, AI + Mic chips at 74%); Material-Symbols-Rounded-style icon redraw incl. white Mic chip; coral Enter primary action restored (fixed shadowed 6-entry bottom-row label bug); verified on device (`:theme`, `:keyboard-view`)
+  - Reference-parity toolbar icons: grid redrawn as large rounded-square tiles spanning the glyph box; clipboard gains reference's three content bars; translate switched to outlined cut. Verified side-by-side against owner reference on device
+  - Bug fix (regression-tested): tapping ⌫ with selected text routed to the Shift transform branch (`pressedHitIndex==-1` fallback) and uppercased instead of deleting; backspace zone now dispatches `deleteBackward()` (deletes whole selection), shift-zone tap alone triggers transform. Verified on device (`:keyboard-view`)
+  - Verified on device: backspace hold-repeat (1.5s hold cleared 10 chars), arrow hold-repeat (cursor reached line start), scrollable suggestion strip
 - **Next Steps**: Stage 4 (Interaction): Wire `:engine-text` into IME/KeyboardView and implement Gesture Arbiter (`G22`).
 - **Open Blockers**: Human setup actions (`H-1` through `H-20`, `AUTH-H-1` through `AUTH-H-10`, `H-13` device matrix).
 

@@ -64,8 +64,21 @@ class NumberAlternativesTest {
 
     @Test
     fun contextPrioritizationMath() {
-        val alternatives = NumberAlternatives.getAlternatives("1", NumberContext.MATH)
-        assertTrue(alternatives.contains("+"))
+        // The shipped digit tables follow the owner's per-key family table (no math
+        // operators forced onto every digit), so math prioritization is exercised with
+        // custom alternatives, which the registry supports for user customization.
+        NumberAlternatives.setCustomAlternatives("5", listOf("⅕", "×", "⁵"))
+        val alternatives = NumberAlternatives.getAlternatives("5", NumberContext.MATH)
+        assertEquals("×", alternatives.first())
+        NumberAlternatives.removeCustomAlternatives("5")
+    }
+
+    @Test
+    fun digitTablesFollowTheOwnersPerKeySpec() {
+        // Superscript, subscript, circled, and the key's own fractions — nothing else.
+        assertEquals(listOf("¹", "₁", "①", "½"), NumberAlternatives.getAlternatives("1"))
+        assertEquals(listOf("³", "₃", "③", "⅓", "¾"), NumberAlternatives.getAlternatives("3"))
+        assertEquals(listOf("⁹", "₉", "⑨", "⅑"), NumberAlternatives.getAlternatives("9"))
     }
 
     @Test

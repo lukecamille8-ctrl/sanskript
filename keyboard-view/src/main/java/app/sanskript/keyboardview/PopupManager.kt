@@ -24,7 +24,9 @@ class PopupManager {
         activeKeyId = keyId
         currentOptions = options
         activeContext = context
-        selectedIndex = initialIndex.coerceIn(0, options.lastIndex)
+        // -1 means "nothing highlighted yet": the finger is still on the base key, so a
+        // plain release cancels instead of committing the first alternative.
+        selectedIndex = if (initialIndex in options.indices) initialIndex else -1
         isShowing = true
     }
 

@@ -19,19 +19,20 @@ enum class ToolbarTool {
 }
 
 /**
- * Sizing rules for the tools row, proportioned to the owner's reference keyboard (CR-0002):
- * glyph ink reads small and airy inside the row (about 38-40% of the row height, so the
- * 24-unit glyph box is 55%), while the two chip elements (AI hero and microphone) read as
- * prominent round chips (about 74% of the row height, matching the reference microphone
- * chip). Icons track the measured row height instead of a fixed dp cap, so they fill the
- * toolbar the same way on every screen size.
+ * Sizing rules for the tools row, proportioned to the owner's reference keyboard (CR-0002,
+ * follow-up): glyph ink reads at the reference's absolute size (about 36px on a 720px-wide
+ * screen, ~0.42 of the row height, so the 24-unit glyph box is 72% of the row and 56% of a
+ * slot), while the two chip elements (AI hero and microphone) read as prominent round chips
+ * (about 74% of the row height, matching the reference microphone chip). Icons track the
+ * measured row height instead of a fixed dp cap, so they fill the toolbar the same way on
+ * every screen size.
  */
 object ToolbarMetrics {
     /** Standard glyph box as a fraction of the R1 row height. */
-    const val GLYPH_HEIGHT_RATIO: Float = 0.55f
+    const val GLYPH_HEIGHT_RATIO: Float = 0.72f
 
     /** Standard glyph box as a fraction of the slot width; keeps neighbors apart. */
-    const val GLYPH_SLOT_RATIO: Float = 0.44f
+    const val GLYPH_SLOT_RATIO: Float = 0.56f
 
     /** AI hero pill height as a fraction of the R1 row height. */
     const val HERO_HEIGHT_RATIO: Float = 0.74f
@@ -53,6 +54,13 @@ object ToolbarMetrics {
 
     /** Extra ink scale inside the glyph box, so marks fill 5% more of their box. */
     const val INK_GAIN: Float = 1.05f
+
+    /**
+     * Compensating scale for the filled Material Symbols glyphs: they span more of
+     * their 24-unit box than the previous stroke marks, so they draw slightly smaller
+     * to keep the visible ink at the reference keyboard's absolute size.
+     */
+    const val MATERIAL_INK_GAIN: Float = 0.90f
 
     /**
      * Glyph box in pixels for the six standard slots.

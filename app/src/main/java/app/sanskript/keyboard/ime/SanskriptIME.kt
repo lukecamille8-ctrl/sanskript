@@ -118,6 +118,32 @@ class SanskriptIME : InputMethodService() {
         )
     }
 
+    override fun onStartInputView(editorInfo: EditorInfo?, restarting: Boolean) {
+        super.onStartInputView(editorInfo, restarting)
+        val renderer = rendererKeyboardView ?: return
+        // New field: clear leftover shift state, then honor the field's capitalization
+        // requirements (shift spec §4) — email, password, and URI fields never auto-cap.
+        renderer.shiftState.reset()
+        renderer.shiftState.autoCapitalizeEnabled = shouldAutoCapitalizeField(editorInfo)
+    }
+
+    private fun shouldAutoCapitalizeField(info: EditorInfo?): Boolean {
+        if (info == null) return true
+        if (info.inputType == EditorInfo.TYPE_NULL) return false
+        val inputClass = info.inputType and EditorInfo.TYPE_MASK_CLASS
+        val variation = info.inputType and EditorInfo.TYPE_MASK_VARIATION
+        if (inputClass != EditorInfo.TYPE_CLASS_TEXT) return true
+        return when (variation) {
+            EditorInfo.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+            EditorInfo.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
+            EditorInfo.TYPE_TEXT_VARIATION_PASSWORD,
+            EditorInfo.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+            EditorInfo.TYPE_TEXT_VARIATION_WEB_PASSWORD,
+            EditorInfo.TYPE_TEXT_VARIATION_URI -> false
+            else -> true
+        }
+    }
+
     private fun createRenderer(layout: KeyboardLayout): RendererKeyboardView {
         val target = InputConnectionTarget(
             inputConnection = { currentInputConnection },

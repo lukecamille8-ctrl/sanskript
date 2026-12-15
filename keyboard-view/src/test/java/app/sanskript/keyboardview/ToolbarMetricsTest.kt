@@ -7,33 +7,37 @@ import org.junit.Test
 class ToolbarMetricsTest {
     @Test
     fun standardGlyphTracksRowHeight() {
-        // CR-0002 reference proportion: glyph ink reads at about 38-40% of the row height,
-        // so the 24-unit box is 55% of the row. 40dp baseline row, 50dp slot.
-        assertEquals(22.0f, ToolbarMetrics.glyphPx(rowHeightPx = 40f, slotWidthPx = 50f), 0.01f)
-        assertEquals(18.65f, ToolbarMetrics.glyphPx(rowHeightPx = 33.9f, slotWidthPx = 57.9f), 0.01f)
+        // CR-0002 follow-up reference proportion: glyph ink reads at the reference's
+        // absolute size (~36px at 720px width, ~0.42 of the row), so the 24-unit box is
+        // 72% of the row or 56% of the slot, whichever is smaller. Slots here use the
+        // realistic phone width (~102px of 715px content).
+        assertEquals(28.8f, ToolbarMetrics.glyphPx(rowHeightPx = 40f, slotWidthPx = 102f), 0.01f)
+        assertEquals(24.408f, ToolbarMetrics.glyphPx(rowHeightPx = 33.9f, slotWidthPx = 102f), 0.01f)
     }
 
     @Test
     fun glyphStaysProportionalOnPhones() {
-        // Regression guard for CR-0002: the glyph must scale with the row (0.55x),
+        // Regression guard for CR-0002: the glyph must scale with the row (0.72x),
         // not with a fixed dp cap.
-        val phoneGlyph = ToolbarMetrics.glyphPx(rowHeightPx = 30f, slotWidthPx = 50.6f)
-        assertEquals(16.5f, phoneGlyph, 0.01f)
-        val tabletGlyph = ToolbarMetrics.glyphPx(rowHeightPx = 60f, slotWidthPx = 80f)
-        assertEquals(33.0f, tabletGlyph, 0.01f)
+        val phoneGlyph = ToolbarMetrics.glyphPx(rowHeightPx = 30f, slotWidthPx = 102f)
+        assertEquals(21.6f, phoneGlyph, 0.01f)
+        val tabletGlyph = ToolbarMetrics.glyphPx(rowHeightPx = 60f, slotWidthPx = 120f)
+        assertEquals(43.2f, tabletGlyph, 0.01f)
     }
 
     @Test
     fun glyphLeavesRoomForNeighbors() {
-        val glyph = ToolbarMetrics.glyphPx(rowHeightPx = 30f, slotWidthPx = 50.6f)
-        assertTrue(glyph <= 50.6f * ToolbarMetrics.GLYPH_SLOT_RATIO + 0.001f)
+        // Narrow slots must still cap the glyph so icons never collide.
+        val glyph = ToolbarMetrics.glyphPx(rowHeightPx = 30f, slotWidthPx = 34f)
+        assertTrue(glyph <= 34f * ToolbarMetrics.GLYPH_SLOT_RATIO + 0.001f)
+        assertEquals(19.04f, glyph, 0.01f)
     }
 
     @Test
     fun inkFillsFivePercentMoreOfTheGlyphBox() {
         assertEquals(1.05f, ToolbarMetrics.INK_GAIN, 0.0001f)
-        val box = ToolbarMetrics.glyphPx(rowHeightPx = 40f, slotWidthPx = 50f)
-        assertEquals(23.1f, box * ToolbarMetrics.INK_GAIN, 0.01f)
+        val box = ToolbarMetrics.glyphPx(rowHeightPx = 40f, slotWidthPx = 102f)
+        assertEquals(30.24f, box * ToolbarMetrics.INK_GAIN, 0.01f)
     }
 
     @Test
