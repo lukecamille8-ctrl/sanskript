@@ -26,6 +26,7 @@ data class ThemeColors(
 
 data class ThemeShape(
     val keyRadius: Double = 8.0,
+    val keyRadiusHeightRatio: Double = 0.16,
     val keySpacing: Double = 4.0,
     val rowSpacing: Double = 6.0,
     val keyBorderWidth: Double = 0.0,

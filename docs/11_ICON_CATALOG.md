@@ -2,7 +2,7 @@
 **Owner rule (v1.1): the Toolbar (R1), Editorial row (R2), Tools Strip, S-Panel action bars and Space Smart-Menu show ICONS, not words.** Words remain only where they ARE the content (suggestions, translated text, language codes like `EN→FR`, numbers, previews, Settings screens).
 
 ## 1. Rules
-1. **One icon set:** Material Symbols (outlined, weight 400, grade 0, optical size 24, FILL axis used for state). Agent must verify each name exists in the current Material Symbols release; if a name is missing, pick the nearest or draw a matching custom vector and record it in `icons.json` (`source: "custom"`). Custom brand glyphs: Sanskript cursor mark, S-Panel, Command-mode, Markdown `M↓`.
+1. **One icon set:** Material Symbols Rounded (weight 400, grade 0, optical size 24, FILL axis used for state). Agent must verify each name exists in the current Material Symbols release; if a name is missing, pick the nearest or draw a matching custom vector and record it in `icons.json` (`source: "custom"`). Custom brand glyphs: Sanskript cursor mark, S-Panel, Command-mode, Markdown `M↓`.
 2. **Sizing:** glyph box = 80% of the measured row height (≈24dp in the 30dp scaled R1 row at 360dp, ≈27dp at 411dp) and the drawn ink fills 10% more of that box; R2 22dp; popup icons 24dp. AI lens-star = 82% of an accent pill that spans 88% of the R1 row height. Touch target ≥48×40dp horizontally-padded (never < 40dp high in the compact rows; extend hit area into neighbors without overlap), 8dp min gap. Stroke/weight consistent with key text weight.
 3. **State without color alone (IC04):** inactive = outlined; active/on = **filled variant + 4dp indicator dot under the icon + accent tint**; disabled = 38% opacity + no ripple; busy = indeterminate ring replacing the glyph; badge = count dot (e.g., clipboard pending).
 4. **Discoverability:** long-press (or hover/TalkBack focus) shows a **label bubble** (action name + current binding, e.g., "Select all · Shift-hold+A"); during glide-select in popups the label of the item under the finger floats above it. First-use hint once, dismissible, never repeated.
@@ -11,24 +11,26 @@
 7. Theme tokens color icons (`toolbarIcon`, `accent`, `onAccent`); icons never hard-code colors. RTL: mirror directional icons (undo/redo, arrows, send) but not non-directional ones (search, mic).
 
 ## 2. Row 1 — Toolbar defaults and catalog
-**Default R1 (7 icons, left→right): Menu · Clipboard · Translate · AI (center hero) · Calculator · Search · Mic.** Glyphs are a custom set (`source: "custom"`), one stroke family, not stock Material symbols. Forms follow the Material Symbols outlines Android users already know (`segment`, `content_paste`, `translate`, `auto_awesome`, `calculate`, `search`, `mic`) redrawn as line marks. Catalog alternates for the flexible slots: Emoji, GIF, Snippets, Dictionary, Drawing, Theme.
+**Default R1 (7 icons, left→right): Menu · Clipboard · Translate · AI assistant · Calculator · Search · Microphone.** Use one coherent Material Symbols Rounded family at approximately 24–26dp optical size, equal-width slots, equal touch bounds, charcoal tint, and vertical centering. The microphone chip and glyph may be slightly larger than the other glyphs while remaining optically balanced. No permanent colored AI badge; no per-icon circles except the subtle ivory microphone chip. Catalog alternates for flexible slots: Emoji, GIF, Snippets, Dictionary, Drawing, Theme.
 
 | Action | Icon (Material Symbols name) | Notes |
 |---|---|---|
-| AI assistant | custom `lens_star` | filled lens-star on an accent pill (82% of a pill 88% of row height); not a sparkle cluster |
-| Clipboard | custom `clipped_sheet` (badge for pending) | second slot, fixed; opens Clipboard module |
-| Web search | custom `magnifier` (Material `search` form) | **magnifying glass** (owner); sixth slot on the default row; filled+dot when search mode on |
-| Microphone | custom `condenser_mic` (`mic_off` when denied) | far-right anchor; recording → filled capsule + timer chip |
-| Translate | custom `glyph_swap` (Material `translate` form) | third slot on the default row; 文 paired with A; header chip shows `EN→FR`; mirrors in RTL |
-| **Menu** (far-left anchor) | custom `segment_mark` (Material `segment` form) | full top rule + two indented rules; opens Menu sheet |
-| Calculator | custom `keypad` (Material `calculate` form) | fifth slot on the default row; plus, times, minus, equals |
+| AI assistant | `auto_awesome` | neutral charcoal by default; state accent only when active |
+| Clipboard | `content_paste` | second slot; pending badge only when applicable |
+| Web search | `search` | sixth slot; magnifier; active state follows IC03 |
+| Microphone | `mic` | far-right; subtly larger ivory chip; recording/denied states follow capability |
+| Translate | `translate` | third slot; mirrors in RTL |
+| **Menu** (far-left anchor) | `apps` | opens Menu sheet |
+| Calculator | `calculate` | fifth slot; same rounded icon family as the other actions |
 | Currency converter | `currency_exchange` | |
 | Unit converter | `straighten` | |
 | Dictionary | `menu_book` | |
 | Emoji | custom `squircle_face` | catalog alternate for a flexible slot | |
 | GIF / sticker / meme | custom `gif_frame` (Material `gif_box` form) | catalog alternate; frame with G I F lettering | |
 | Kaomoji | `face` | |
-| Symbol Hub | `emoji_symbols` | same as ☺ key |
+| Symbol Library | `emoji_symbols` | complete Symbols and Characters library entry point; never use a hash-only mark |
+| Emoji | `sentiment_satisfied` | Emoji entry point; emoji content itself may use Unicode emoji |
+| Sparkle/AI key | `auto_awesome` | after Space; no permanently oversized colored badge |
 | Markdown | custom `markdown` glyph | `M↓` |
 | Drawing | `draw` | |
 | Handwriting | `edit_note` | |
@@ -64,6 +66,8 @@
 | Hide keyboard | `keyboard_hide` | |
 | Settings | `settings` | |
 | Command palette | `search_check` or `manage_search` | |
+
+The R8 Symbol Library icon is an entry-point glyph only while SY01 is blocked by H-14; it does not claim that the full catalog or insertion route is available.
 
 ## 3. Row 2 — Editorial row (page A / B / C)
 | Action | Icon |
@@ -101,8 +105,9 @@
 | Delete | `backspace` |
 | Enter variants | `keyboard_return` (newline), `send`, `search`, `arrow_forward` (Go/Next), `check` (Done) — follows IME action |
 | Space | `space_bar` hint on long idle only; otherwise language label small |
-| Symbol Hub | custom `hub_face` line face (☺ key; never the platform colour emoji) |
-| Symbols layer / ABC | custom `hash_mark` (Material `numbers` form) for the symbols layer; `ABC` stays a text legend |
+| Symbol Library | `emoji_symbols` (Material Symbols Rounded) |
+| Emoji | `sentiment_satisfied` |
+| Symbols layer / ABC | `numbers`; `ABC` stays a text legend |
 | Arrows R9 | `keyboard_arrow_left` / `keyboard_arrow_right` |
 | Close / Back | `close` / `arrow_back` |
 | S-Panel size | `open_in_full` / `close_fullscreen` |

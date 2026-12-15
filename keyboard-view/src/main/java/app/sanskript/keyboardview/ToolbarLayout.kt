@@ -20,10 +20,10 @@ enum class ToolbarTool {
 
 /**
  * Sizing rules for the tools row, proportioned to the owner's reference keyboard
- * (CR-0002, refined CR-0004): one uniform Material Symbols family — seven evenly
+ * (CR-0002, refined CR-0004): one uniform Material Symbols Rounded family — seven evenly
  * distributed glyphs whose 24-unit box reads at ~72% of the row height (~26dp at
  * the 40dp R1 token) with matched optical weight via per-glyph gains; the
- * microphone is the only chip (round warm-white, 74% of the row, matching the
+ * microphone is the only chip (round warm-white, 82% of the row, slightly larger than
  * reference). The AI sparkle dropped its permanent accent badge (owner brief §2D,
  * D-56); accent is reserved for active/pressed/processing states. Icons track the
  * measured row height instead of a fixed dp cap, so they fill the toolbar the same
@@ -45,14 +45,14 @@ object ToolbarMetrics {
     /** Lens-star glyph box as a fraction of the AI hero pill height. */
     const val HERO_GLYPH_RATIO: Float = 0.55f
 
-    /** Microphone chip height as a fraction of the R1 row height (reference proportion). */
-    const val MIC_HEIGHT_RATIO: Float = 0.74f
+    /** Microphone chip height as a fraction of the R1 row height (owner-requested increase). */
+    const val MIC_HEIGHT_RATIO: Float = 0.82f
 
     /** Microphone chip height as a fraction of the slot width on narrow screens. */
     const val MIC_SLOT_RATIO: Float = 0.66f
 
     /** Microphone glyph box as a fraction of the mic chip height. */
-    const val MIC_GLYPH_RATIO: Float = 0.80f
+    const val MIC_GLYPH_RATIO: Float = 0.90f
 
     /** Extra ink scale inside the glyph box, so marks fill 5% more of their box. */
     const val INK_GAIN: Float = 1.05f

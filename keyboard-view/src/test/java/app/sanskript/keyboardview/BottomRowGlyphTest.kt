@@ -7,18 +7,19 @@ import org.junit.Test
 
 class BottomRowGlyphTest {
     @Test
-    fun symbolsAndHubKeysDrawGlyphsInsteadOfFontCharacters() {
-        assertEquals(KeyGlyph.SYMBOLS, bottomRowGlyphAt(0))
-        assertEquals(KeyGlyph.SYMBOL_HUB, bottomRowGlyphAt(1))
-        assertEquals(KeyGlyph.SETTINGS, bottomRowGlyphAt(5))
+    fun symbolEmojiAndSparkleSlotsMatchTheRequiredBottomOrder() {
+        assertEquals(KeyGlyph.SYMBOL_LIBRARY, bottomRowGlyphAt(0))
+        assertNull(bottomRowGlyphAt(1))
+        assertEquals(KeyGlyph.EMOJI, bottomRowGlyphAt(2))
+        assertNull(bottomRowGlyphAt(3))
+        assertEquals(KeyGlyph.AI_SPARKLE, bottomRowGlyphAt(4))
+        assertNull(bottomRowGlyphAt(5))
         assertEquals(KeyGlyph.RETURN, bottomRowGlyphAt(6))
     }
 
     @Test
     fun punctuationAndSpaceKeepTextAndSlotKeys() {
-        assertNull(bottomRowGlyphAt(2))
         assertNull(bottomRowGlyphAt(3))
-        assertNull(bottomRowGlyphAt(4))
     }
 
     @Test

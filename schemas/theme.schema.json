@@ -29,7 +29,8 @@
       }
     },
     "shape": {"type":"object","additionalProperties":false,"properties":{
-      "keyRadius":{"type":"number","minimum":0,"maximum":32},"keySpacing":{"type":"number","minimum":0,"maximum":12},
+      "keyRadius":{"type":"number","minimum":0,"maximum":32},"keyRadiusHeightRatio":{"type":"number","minimum":0.14,"maximum":0.18},
+      "keySpacing":{"type":"number","minimum":0,"maximum":12},
       "rowSpacing":{"type":"number","minimum":0,"maximum":12},"keyBorderWidth":{"type":"number","minimum":0,"maximum":4},
       "keyShadow":{"type":"number","minimum":0,"maximum":8},
       "keyShape":{"enum":["rounded","squircle","circle","flat","underline"]}}},

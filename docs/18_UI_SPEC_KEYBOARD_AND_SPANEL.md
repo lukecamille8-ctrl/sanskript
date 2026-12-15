@@ -5,37 +5,34 @@ Reference device = 411×914dp (e.g., Pixel-class). All values are **design token
 | Token | Value |
 |---|---|
 | Base grid | 4dp (all spacings multiples of 4, except 2dp hairlines) |
-| Key radius / function key radius | 13 (theme-overridable 0–32); keys at least as wide as tall draw as full stadium pills (radius = height/2), narrower keys use the token radius — CR-0002 reference shape language |
+| Key radius / function key radius | 13 (theme-overridable 0–32), capped at 16% of key height and 50% of width; all keycaps are rounded rectangles, never full stadium pills |
 | Popup balloon radius / Smart Menu radius | 12 / 16 |
 | S-Panel radius / prompt-bar radius / chip radius | 18 / 14 / pill (999) |
 | Elevation | keys 0 · popups 6dp soft shadow · S-Panel 8dp (blur 24, y 4, 16% alpha) · menu sheet 12 |
-| Key legend | letters 22sp · digits 20sp · function legends (`ABC`, `,`, `.`) 15sp medium · `#` symbols, hub face, and Enter return marks draw as vectors at 24dp (Enter 1.2× = 28.8dp) · hint (long-press symbol) 10sp, top-right, 60% alpha |
-| Toolbar icons | glyph box = 55% of the measured R1 row height (22dp @360dp) with +5% ink fill, so glyph ink reads ≈38-40% of the row like the CR-0002 reference; AI star = 55% of an accent chip 74% of the row height; Mic = 62% of a round `keyBackground` chip 74% of the row height · R2 22dp · popup icons 24dp |
+| Key legend | letters 22sp · digits 20sp · function legends (`ABC`, `,`, `.`) 15sp medium · `emoji_symbols` library, Emoji face, Sparkle/AI, and Enter marks draw as vectors at 24dp · hint (long-press symbol) 10sp, top-right, 60% alpha |
+| Toolbar icons | one Material Symbols Rounded family; 24–26dp optical glyph size, equal slots and touch bounds, charcoal tint, vertical center; subtle ivory Mic chip 82% of R1 height with glyph at 90% of chip height; AI has no permanent colored badge · R2 22dp · popup icons 24dp |
 | S-Panel text | title 15sp medium · body 16/24sp · secondary 13/18sp · chip 13sp medium · caption 12sp |
 | Hairlines | 1dp `keyBorder` @ 12–16% alpha between R1/R2/R3 |
 | Motion | 150–250ms ease-out, key press 0ms |
 
-Visual direction: the initial keyboard uses the warm Paper palette, with distinct rounded keycaps and function keys, independent of system night mode. Preserve the nine-row geometry below; this is a Sanskript keyboard, not a copy of another keyboard's layout or assets. Do not display an empty S-Panel placeholder as a large solid block. The navigation bar uses the keyboard background and the bottom system inset is reserved below R9.
+Visual direction: the initial keyboard uses the warm Paper palette, with soft rounded-rectangle keycaps and function keys, independent of system night mode. Preserve all nine row capabilities, while the six-section Balanced default shows only R1, R4, R5, R6, R7, and R8. R2, R3, and R9 remain optional. Do not display an empty S-Panel placeholder as a large solid block. The navigation bar uses the keyboard background; the bottom system inset follows the last visible row.
 
 ## 2. Keyboard stack — geometry (heights in dp)
 ```
 ┌──────────── handle strip 14 ─────────────┐  ▬ (pill 28×3) + 3 dots = which rows are collapsed
-│ R1 Tools 40   menu clipboard translate ✦AI calculator search mic │
-│ R2 Editorial 36  ↶ ↷ ⛶ ✂ ⧉ 📋 Aa ⌕ B I › │  collapsed in Balanced (the default)
-│ R3 Smart row 40  [ wrold | world | word ] │
-│ R4 Numbers 38   1 2 3 4 5 6 7 8 9 0       │
-│ R5 Letters 44   q w e r t y u i o p       │
-│ R6 Letters 44    a s d f g h j k l        │
-│ R7 Letters 44   ⇧ z x c v b n m ⌫         │
-│ R8 Bottom 44    #  ☺  ,   space   .  ⏎   │
-│ R9 Arrows 30    ◀                      ▶  │  center empty
+│ R1 Toolbar 40   apps paste translate AI calculate search mic    │
+│ R4 Numbers 38   1 2 3 4 5 6 7 8 9 0                           │
+│ R5 Letters 44   q w e r t y u i o p                           │
+│ R6 Letters 44    a s d f g h j k l                            │
+│ R7 Letters 44   ⇧ z x c v b n m ⌫                              │
+│ R8 Bottom 44    Symbol Library , Emoji Space Sparkle/AI . Enter  │
 └──────────────────────────────────────────┘   + bottom system inset (gesture bar)
 ```
-Row gaps: R1–R3 0 (hairlines) · R3–R4 4 · R4–R5 5 · R5–R6 5 · R6–R7 5 · R7–R8 5 · R8–R9 2. Padding: sides 3, bottom 4 (+ nav inset).
-**Total height (≈, + nav inset):** Comfort (all rows) **38% screen height** (≈404dp base) · Balanced (R2 collapsed) **35%** (≈368dp) · Minimal (R1+R2 collapsed) **31%** (≈328dp) · Focus (R1–R3 collapsed) **27%** (≈288dp), utilizing relative proportions and dynamic height ratios per agent_spec.yaml. User height scale 70–130%; "Reclaim space" grows key rows up to +8% when rows are collapsed. XU01 auto-collapse can switch Comfort/Balanced → Focus while typing fast and restore on pause.
-**Widths @411:** key width = (411 − 2·3 − 9·4) ÷ 10 = **36.9dp**; @360 → 31.8dp; @600 (tablet, centered, max 56dp keys, optional split). R6 offset half a key each side; R7 Shift/Delete = 1.5 keys (stretch to fill); R8 widths in key units: `#` symbols 1.4 · `☺` Hub 1.2 · `,` 1 · Space 3.5 · `.` 1 · Enter 1.9 (drawn return mark at 1.2× key-icon size, function style); R9 arrows 1.6 key units each at far edges, middle empty and non-interactive.
+Balanced default rows: R1→R4 gap 5dp, then 7dp between R4–R5, R5–R6, R6–R7, and R7–R8. In Comfort, R2/R3/R9 are also visible; R8–R9 gap is 4dp. The handle is 14dp; side padding 3dp; bottom padding 4dp (+ nav inset).
+**Baseline totals including handle/padding:** Comfort 415dp · Balanced 305dp · Minimal 339dp · Focus 299dp. These are starting totals before user height scaling. Balanced keeps row heights at their tokens on a 914dp portrait reference screen; landscape scales the six default sections to available height while retaining R1 and R4. User height scale 70–130%; optional rows stay user-controlled.
+**Widths @411 in Paper:** key width = (411 − 2·3 − 9·5) ÷ 10 = **36.0dp**; @360 → **30.9dp**; @600 → **54.9dp**. R4 number centers equal R5 QWERTY centers. Letter left edges use `contentStart + x × (keyWidth + gap)` and key spans include internal gaps. Thus R6 S/D/F/G/H/J/K centers equal R7 Z/X/C/V/B/N/M centers; Shift/Backspace consume the equal remaining side areas. R8 order is Symbol Library 1.8 · Comma 1.0 · Emoji 1.2 · Space 4.5 · Sparkle/AI 1.2 · Period 0.9 · Enter 1.9 units; outer groups are equal, and Space is 9.8% wider than its previous measured width. R9 arrows remain 1.6 key units at the far edges when the optional row is shown.
 **Hit areas:** visual key ≠ touch area: letter touch cells tile the full pitch (no dead gaps); Gaussian hit model (T01); R9/R1 targets ≥ 44dp wide; fat-finger scales σ.
-**Insets & chin:** keyboard background extends under the nav bar (edge-to-edge); nav-bar color = keyboardBackground (K30); landscape: R1/R2 auto-collapse, R9 hidden unless user-forced; tablets: dock or float/split.
+**Insets & chin:** keyboard background extends under the nav bar (edge-to-edge); nav-bar color = keyboardBackground (K30); landscape keeps R1/R4, auto-collapses optional R2/R3, and hides optional R9; tablets: dock or float/split.
 
 ## 3. Handle strip & Row Switcher (collapsing R1–R3)
 Always-visible **14dp handle strip** at the top of the keyboard: centered pill (28×3dp, 40% alpha) + up to 3 dots at right showing collapsed rows (filled = collapsed). **Tap** → Row Switcher popover (three toggle icons R1/R2/R3 with live state, 48dp each, anchored above the handle). **Swipe down** = collapse all three (Focus); **swipe up** = restore previous arrangement. Hit zone = 48dp tall (strip + 34dp into R1 only where R1 is collapsed; when R1 is expanded the zone is the strip only, to protect icon taps). Row animations 200ms (instant under reduce-motion); icon rows fade 100ms before height collapses. Settings: initial rows preset, remember per orientation, auto-collapse (XU01).
@@ -43,14 +40,14 @@ Always-visible **14dp handle strip** at the top of the keyboard: centered pill (
 ## 4. R1 Toolbar (7 icons, one row)
 | Slot | Anchor | Default | Spec |
 |---|---|---|---|
-| 1 (far-left) | fixed | custom segment mark | full top rule + two indented rules; opens Menu sheet |
-| 2 | fixed | custom clipped sheet | Clipboard, badge dot for a new clip |
-| 3 | flexible | custom 文–A pair | Translate; header chip shows `EN→FR` when active; mirrors in RTL |
-| 4 (center) | fixed hero | custom lens-star | glyph = 55% of an accent chip 74% of the row height (`accent` wash + ring, CR-0002) |
-| 5 | flexible | custom keypad | Calculator (+, ×, −, =) |
-| 6 | flexible | custom magnifier | Search |
-| 7 (far-right) | fixed | custom condenser mic | filled mic on a round `keyBackground` chip (74% of row height, CR-0002); recording → filled capsule + elapsed chip; denied → muted mic |
-Slot width = (411 − 16) ÷ 7 = **56dp** (5 slots 79dp; 9 slots 44dp). Glyphs share a 2dp round stroke on a 24 grid. Touch feedback = 40dp circular ripple (tonal). Active tool = filled icon + 4dp dot + accent tint. Swipe pages in the middle zone with a dot indicator. Long-press → label bubble; AI long-press → quick-switch chips. R1 background `toolbarBackground`; icon color `toolbarIcon`; the center mark uses `accent`. The default Balanced preset collapses R2, so the keyboard shows this single tools row.
+| 1 (far-left) | fixed | `apps` | opens Menu sheet |
+| 2 | fixed | `content_paste` | Clipboard; badge dot for a new clip |
+| 3 | flexible | `translate` | Translate; header chip shows `EN→FR` when active; mirrors in RTL |
+| 4 (center) | fixed | `auto_awesome` | neutral charcoal; accent only when active |
+| 5 | flexible | `calculate` | Calculator |
+| 6 | flexible | `search` | Search |
+| 7 (far-right) | fixed | `mic` | warm ivory chip, slightly larger than other glyphs; denied/recording states follow capability |
+At 411dp, each of seven equal slots is about 58dp wide. The regular glyph box is about 29dp high at the 40dp R1 token. The Mic chip is 82% of row height; its glyph box is 90% of chip height. Interactive areas target 48dp where row geometry permits. Active tool = filled icon + 4dp dot + accent tint. Swipe pages in the middle zone with a dot indicator. Long-press → label bubble; AI long-press → quick-switch chips. R1 background `toolbarBackground`; icon color `toolbarIcon`. Balanced keeps the toolbar and dedicated number row visible.
 
 ## 5. R2 Editorial row (icons)
 8 icons visible @411 (49dp each, 22dp glyph) in page A: `undo` `redo` `select_all` `content_cut` `content_copy` `content_paste` `match_case` `find_replace`; swipe → `format_bold` `format_italic` `format_strikethrough` `code` `select_word` `select_line` `link` … Page B Developer: `esc` `⇥` `ctrl` `alt` `⌦` `⇱` `⇲` `⇞` `⇟` + symbol keys; Page C Format/Insert. Disabled (e.g., undo with empty history) = 38% alpha; sticky modifiers (Ctrl/Alt) show latched accent fill. In the 123 layer R2 = Tools Strip (see §9) with the same dimensions.

@@ -72,13 +72,16 @@ class MaterialIconPathParserTest {
 
     @Test
     fun `every embedded toolbar icon path parses into closed contours`() {
-        val paths = mapOf(
+        val paths = listOf(
+            "apps" to MaterialToolbarPaths.APPS,
             "clipboard" to MaterialToolbarPaths.CLIPBOARD,
             "translate" to MaterialToolbarPaths.TRANSLATE,
             "calculator" to MaterialToolbarPaths.CALCULATOR,
             "search" to MaterialToolbarPaths.SEARCH,
-            "mic" to MaterialToolbarPaths.MIC
+            "mic" to MaterialToolbarPaths.MIC,
+            "auto_awesome" to MaterialToolbarPaths.AUTO_AWESOME
         )
+            .plus(MaterialToolbarPaths.EMOJI_SYMBOLS.mapIndexed { index, path -> "emoji_symbols_$index" to path })
         paths.forEach { (name, pathData) ->
             val parsed = MaterialIconPathParser.parse(pathData)
             assertTrue("$name should produce contours", parsed.contours.isNotEmpty())

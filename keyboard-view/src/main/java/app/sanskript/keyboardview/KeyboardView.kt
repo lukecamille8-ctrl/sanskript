@@ -28,14 +28,11 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-/**
- * Bottom-row key widths in key units: symbols `#`, Symbol Hub, `,`, space, `.`, Enter.
- * Enter is 1.9 units so the primary action is easier to hit, with a larger drawn return mark; space keeps 3.5.
- */
-internal val bottomRowWeights: List<Float> = listOf(1.9f, 1.2f, 1.0f, 4.0f, 1.0f, 1.2f, 1.9f)
+/** Bottom-row key widths in key units: Symbol Library, comma, emoji, space, AI, period, Enter. */
+internal val bottomRowWeights: List<Float> = listOf(1.8f, 1.0f, 1.2f, 4.5f, 1.2f, 0.9f, 1.9f)
 
 /** Drawn legends for the weighted bottom row; one per weight, Enter included. */
-internal val bottomLabels = listOf("", "", ",", "", ".", "", "")
+internal val bottomLabels = listOf("", ",", "", "", "", ".", "")
 
 /** Vertical keyboard presets specified by the keyboard UI contract. */
 enum class KeyboardPreset {
@@ -83,6 +80,14 @@ object KeyboardStackGeometry {
     /** Android minimum accessible touch target dimension in dp. */
     const val MIN_TOUCH_TARGET_DP = 48.0
 
+    /** Clamps a theme radius to the keyboard's shared rounded-rectangle proportion. */
+    internal fun keyCornerRadiusPx(
+        requestedRadiusPx: Double,
+        keyHeightPx: Double,
+        keyWidthPx: Double,
+        radiusHeightRatio: Double
+    ): Double = minOf(requestedRadiusPx, keyHeightPx * radiusHeightRatio, keyWidthPx * 0.5)
+
     private const val REFERENCE_WIDTH_DP = 411.0
     private const val ROW_COUNT = 9
 
@@ -123,12 +128,12 @@ object KeyboardStackGeometry {
         val isLandscape = heightDp > 0.0 && widthDp > heightDp
         val baseHiddenRows = when (preset) {
             KeyboardPreset.COMFORT -> emptySet()
-            KeyboardPreset.BALANCED -> setOf(1)
+            KeyboardPreset.BALANCED -> setOf(1, 2, 8)
             KeyboardPreset.MINIMAL -> setOf(0, 1)
             KeyboardPreset.FOCUS -> setOf(0, 1, 2)
         }
         val hiddenRows = if (isLandscape) {
-            baseHiddenRows + setOf(0, 1, 8)
+            baseHiddenRows + setOf(1, 2, 8)
         } else {
             baseHiddenRows
         }
@@ -147,19 +152,17 @@ object KeyboardStackGeometry {
         val stackHeightDp = if (heightDp > 0.0) {
             val ratio = if (isLandscape) {
                 when (preset) {
-                    KeyboardPreset.COMFORT -> 0.50
-                    KeyboardPreset.BALANCED -> 0.46
-                    KeyboardPreset.MINIMAL -> 0.42
-                    KeyboardPreset.FOCUS -> 0.38
+                    KeyboardPreset.COMFORT -> 0.74
+                    KeyboardPreset.BALANCED -> 0.74
+                    KeyboardPreset.MINIMAL -> 0.64
+                    KeyboardPreset.FOCUS -> 0.64
                 }
             } else {
-                // Portrait (CR-0004): sizes the stack at its docs/01 §3 baseline on modern
-                // tall phones (≈368–414dp), so letter rows render at their 44dp token
-                // height with the full 7dp row gaps instead of being squeezed to ~36dp.
-                // Small phones scale down proportionally through verticalScale.
+                // Portrait: preserve the six-section Balanced row tokens at a 914dp
+                // reference height. Other presets keep their documented stack proportions.
                 when (preset) {
                     KeyboardPreset.COMFORT -> 0.46
-                    KeyboardPreset.BALANCED -> 0.43
+                    KeyboardPreset.BALANCED -> 0.334
                     KeyboardPreset.MINIMAL -> 0.37
                     KeyboardPreset.FOCUS -> 0.33
                 }
@@ -265,9 +268,36 @@ object KeyboardStackGeometry {
         return -1
     }
 
-    /** Returns the shift-row letter unit width in dp matching visual rendering. */
-    fun shiftLetterUnitWidthDp(measurement: KeyboardStackMeasurement, letterColumns: Int): Double =
-        (measurement.contentWidthDp - 8.0 * measurement.keySpacingDp) / letterColumns
+    /** Returns one key's left edge on the shared layout pitch grid. */
+    fun layoutKeyLeftDp(key: LayoutKey, measurement: KeyboardStackMeasurement): Double =
+        measurement.contentStartDp + key.x * (measurement.letterKeyWidthDp + measurement.keySpacingDp)
+
+    /** Returns the visual width of a key, including any gaps spanned by a multi-unit key. */
+    fun layoutKeyWidthDp(key: LayoutKey, measurement: KeyboardStackMeasurement): Double =
+        key.width * measurement.letterKeyWidthDp + maxOf(0.0, key.width - 1.0) * measurement.keySpacingDp
+
+    /** Returns the horizontal center of a layout key on the shared pitch grid. */
+    fun layoutKeyCenterDp(key: LayoutKey, measurement: KeyboardStackMeasurement): Double =
+        layoutKeyLeftDp(key, measurement) + layoutKeyWidthDp(key, measurement) / 2.0
+
+    /** Returns the Shift key width that fills the remaining left edge without moving letter anchors. */
+    fun shiftKeyWidthDp(keys: List<LayoutKey>, measurement: KeyboardStackMeasurement): Double {
+        if (keys.isEmpty()) return 0.0
+        return (layoutKeyLeftDp(keys.first(), measurement) - measurement.contentStartDp - measurement.keySpacingDp)
+            .coerceAtLeast(0.0)
+    }
+
+    /** Returns the Backspace key's left edge after the final letter and one standard gap. */
+    fun backspaceLeftDp(keys: List<LayoutKey>, measurement: KeyboardStackMeasurement): Double {
+        if (keys.isEmpty()) return measurement.contentStartDp
+        val last = keys.last()
+        return layoutKeyLeftDp(last, measurement) + layoutKeyWidthDp(last, measurement) + measurement.keySpacingDp
+    }
+
+    /** Returns the Backspace key width that fills the remaining right edge. */
+    fun backspaceKeyWidthDp(keys: List<LayoutKey>, measurement: KeyboardStackMeasurement): Double =
+        (measurement.contentStartDp + measurement.contentWidthDp - backspaceLeftDp(keys, measurement))
+            .coerceAtLeast(0.0)
 
     /**
      * Returns the shared edge-key width in dp: the left/right cursor arrows, the "#123" key,
@@ -277,9 +307,47 @@ object KeyboardStackGeometry {
         bottomRowWeights[6] * bottomRowUnitWidthDp(measurement)
 
     /** Returns the bottom-row unit width in dp for the current weights and measurement. */
-    fun bottomRowUnitWidthDp(measurement: KeyboardStackMeasurement): Double =
-        (measurement.contentWidthDp - (bottomRowWeights.size - 1) * measurement.keySpacingDp) /
-            bottomRowWeights.sum()
+    fun bottomRowUnitWidthDp(
+        measurement: KeyboardStackMeasurement,
+        weights: List<Float> = bottomRowWeights
+    ): Double =
+        (measurement.contentWidthDp - (weights.size - 1) * measurement.keySpacingDp) / weights.sum()
+
+    /** Returns a bottom-row key's left edge using the same weighted rectangles as drawing. */
+    fun bottomRowKeyLeftDp(
+        index: Int,
+        weights: List<Float>,
+        measurement: KeyboardStackMeasurement
+    ): Double {
+        if (index !in weights.indices) return measurement.contentStartDp
+        val unitWidth = bottomRowUnitWidthDp(measurement, weights)
+        var left = measurement.contentStartDp
+        var i = 0
+        while (i < index) {
+            left += weights[i] * unitWidth + measurement.keySpacingDp
+            i++
+        }
+        return left
+    }
+
+    /** Returns a bottom-row key's rendered width. */
+    fun bottomRowKeyWidthDp(
+        index: Int,
+        weights: List<Float>,
+        measurement: KeyboardStackMeasurement
+    ): Double = if (index in weights.indices) {
+        weights[index] * bottomRowUnitWidthDp(measurement, weights)
+    } else {
+        0.0
+    }
+
+    /** Returns a bottom-row key's horizontal center. */
+    fun bottomRowKeyCenterDp(
+        index: Int,
+        weights: List<Float>,
+        measurement: KeyboardStackMeasurement
+    ): Double = bottomRowKeyLeftDp(index, weights, measurement) +
+        bottomRowKeyWidthDp(index, weights, measurement) / 2.0
 
     /** Hit-tests a uniform key row (numbers) with midpoint partitioning and no dead gaps. */
     fun numberKeyIndexAtDp(xDp: Double, measurement: KeyboardStackMeasurement, keyCount: Int): Int {
@@ -311,8 +379,7 @@ object KeyboardStackGeometry {
         xDp: Double,
         row: Int,
         keys: List<LayoutKey>,
-        measurement: KeyboardStackMeasurement,
-        letterColumns: Int
+        measurement: KeyboardStackMeasurement
     ): Int {
         if (keys.isEmpty() || !xDp.isFinite()) return -1
         val minX = measurement.contentStartDp - measurement.sidePaddingDp
@@ -321,47 +388,46 @@ object KeyboardStackGeometry {
 
         val gap = measurement.keySpacingDp
         if (row == 6) {
-            val unitWidth = shiftLetterUnitWidthDp(measurement, letterColumns)
-            val shiftLeft = measurement.contentStartDp
-            val shiftRight = shiftLeft + 1.5 * unitWidth
-            val deleteLeft = measurement.contentStartDp + 8.5 * unitWidth + (keys.size + 1) * gap
-            val deleteRight = deleteLeft + 1.5 * unitWidth
-
-            val firstLetterLeft = measurement.contentStartDp + keys[0].x * unitWidth + gap
-            val shiftHitRight = (shiftRight + firstLetterLeft) / 2.0
+            val firstLeft = layoutKeyLeftDp(keys.first(), measurement)
+            val shiftVisualRight = firstLeft - gap
+            val shiftHitRight = (shiftVisualRight + firstLeft) / 2.0
             if (xDp < shiftHitRight) return -1
 
             var index = 0
             while (index < keys.size) {
                 val key = keys[index]
-                val left = measurement.contentStartDp + key.x * unitWidth + (index + 1) * gap
-                val right = left + key.width * unitWidth
-                val nextLeft = if (index == keys.size - 1) {
-                    deleteLeft
+                val left = layoutKeyLeftDp(key, measurement)
+                val right = left + layoutKeyWidthDp(key, measurement)
+                val hitLeft = if (index == 0) shiftHitRight else {
+                    val previous = keys[index - 1]
+                    val previousRight = layoutKeyLeftDp(previous, measurement) + layoutKeyWidthDp(previous, measurement)
+                    (previousRight + left) / 2.0
+                }
+                val nextLeft = if (index == keys.lastIndex) {
+                    backspaceLeftDp(keys, measurement)
                 } else {
-                    measurement.contentStartDp + keys[index + 1].x * unitWidth + (index + 2) * gap
+                    layoutKeyLeftDp(keys[index + 1], measurement)
                 }
                 val hitRight = (right + nextLeft) / 2.0
-                if (xDp < hitRight) return index
+                if (xDp >= hitLeft && xDp < hitRight) return index
                 index++
             }
-            return if (xDp < maxX.coerceAtLeast(deleteRight)) keys.size else -1
+            return if (xDp >= backspaceLeftDp(keys, measurement) - gap / 2.0 && xDp < maxX) keys.size else -1
         }
 
-        val unitWidth = measurement.letterKeyWidthDp
         var index = 0
         while (index < keys.size) {
             val key = keys[index]
-            val left = measurement.contentStartDp + key.x * unitWidth + index * gap
-            val right = left + key.width * unitWidth
+            val left = layoutKeyLeftDp(key, measurement)
+            val right = left + layoutKeyWidthDp(key, measurement)
             val hitLeft = if (index == 0) minX else {
                 val prev = keys[index - 1]
-                val prevRight = measurement.contentStartDp + prev.x * unitWidth + (index - 1) * gap + prev.width * unitWidth
+                val prevRight = layoutKeyLeftDp(prev, measurement) + layoutKeyWidthDp(prev, measurement)
                 (prevRight + left) / 2.0
             }
             val hitRight = if (index == keys.size - 1) maxX else {
                 val next = keys[index + 1]
-                val nextLeft = measurement.contentStartDp + next.x * unitWidth + (index + 1) * gap
+                val nextLeft = layoutKeyLeftDp(next, measurement)
                 (right + nextLeft) / 2.0
             }
             if (xDp >= hitLeft && xDp < hitRight) return index
@@ -382,39 +448,17 @@ object KeyboardStackGeometry {
         if (xDp < minX || xDp >= maxX) return -1
 
         val gap = measurement.keySpacingDp
-        val contentWidth = measurement.contentWidthDp
-        val unitWidth = (contentWidth - 6.0 * gap) / 11.7
-        val spacebarWidth = weights[3] * unitWidth
-        val spacebarLeft = measurement.contentStartDp + (contentWidth - spacebarWidth) / 2.0
-
-        val lefts = DoubleArray(7)
-        val widths = DoubleArray(7)
-
-        widths[3] = spacebarWidth
-        lefts[3] = spacebarLeft
-
-        widths[2] = weights[2] * unitWidth
-        lefts[2] = spacebarLeft - gap - widths[2]
-
-        widths[1] = weights[1] * unitWidth
-        lefts[1] = lefts[2] - gap - widths[1]
-
-        widths[0] = weights[0] * unitWidth
-        lefts[0] = lefts[1] - gap - widths[0]
-
-        widths[4] = weights[4] * unitWidth
-        lefts[4] = spacebarLeft + spacebarWidth + gap
-
-        widths[5] = weights[5] * unitWidth
-        lefts[5] = lefts[4] + widths[4] + gap
-
-        widths[6] = weights[6] * unitWidth
-        lefts[6] = lefts[5] + widths[5] + gap
-
-        for (i in 0 until 7) {
-            val hitLeft = if (i == 0) minX else (lefts[i] - gap / 2.0)
-            val hitRight = if (i == 6) maxX else (lefts[i] + widths[i] + gap / 2.0)
-            if (xDp >= hitLeft && xDp < hitRight) return i
+        val unitWidth = bottomRowUnitWidthDp(measurement, weights)
+        var left = measurement.contentStartDp
+        var index = 0
+        while (index < weights.size) {
+            val width = weights[index] * unitWidth
+            val hitLeft = if (index == 0) minX else left - gap / 2.0
+            val right = left + width
+            val hitRight = if (index == weights.lastIndex) maxX else right + gap / 2.0
+            if (xDp >= hitLeft && xDp < hitRight) return index
+            left = right + gap
+            index++
         }
         return -1
     }
@@ -473,7 +517,7 @@ internal fun resolveBottomRowLongPressAction(
     keyIndex: Int,
     isLongPress: Boolean
 ): BottomRowLongPressAction? =
-    if (keyIndex == 1 && isLongPress) BottomRowLongPressAction.SHOW_IME_PICKER else null
+    if (keyIndex == 0 && isLongPress) BottomRowLongPressAction.SHOW_IME_PICKER else null
 
 /**
  * Draws the nine keyboard rows using theme tokens and parsed letter geometry with dynamic height ratios.
@@ -497,7 +541,6 @@ class KeyboardView(
     private val keyGlyphPainter = KeyGlyphPainter()
     private val editorialGlyphs = listOf("↶", "↷", "⛶", "✂", "⧉", "▣", "Aa", "⌕", "B", "I", "›")
     private val numberLabels = (1..10).map { if (it == 10) "0" else it.toString() }
-    private val bottomWeightTotal = bottomRowWeights.sum()
     private val density = resources.displayMetrics.density
     private val geometry = tokens.keyboardGeometry
     private val keyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -1022,21 +1065,18 @@ class KeyboardView(
      * menu always sits exactly above the drawn key.
      */
     private fun enterKeyRect(): android.graphics.RectF {
-        val gap = (measurement.keySpacingDp * density).toFloat()
-        val startX = (measurement.contentStartDp * density).toFloat()
-        val contentWidth = (measurement.contentWidthDp * density).toFloat()
-        val unitWidth = (contentWidth - (bottomLabels.size - 1) * gap) / bottomWeightTotal
-        val unitLeft = { index: Int ->
-            var left = startX
-            for (i in 0 until index) left += bottomRowWeights[i] * unitWidth + gap
-            left
-        }
+        val left = (
+            KeyboardStackGeometry.bottomRowKeyLeftDp(6, bottomRowWeights, measurement) * density
+            ).toFloat()
+        val width = (
+            KeyboardStackGeometry.bottomRowKeyWidthDp(6, bottomRowWeights, measurement) * density
+            ).toFloat()
         val top = (measurement.rowTopsDp[7] * density).toFloat()
         val height = (measurement.rowHeightsDp[7] * density).toFloat()
         return android.graphics.RectF(
-            unitLeft(6),
+            left,
             top,
-            unitLeft(6) + bottomRowWeights[6] * unitWidth,
+            left + width,
             top + height
         )
     }
@@ -1299,20 +1339,20 @@ class KeyboardView(
                         xDp = (event.x / density).toDouble(),
                         row = touchDownRow,
                         keys = keys,
-                        measurement = measurement,
-                        letterColumns = geometry.letterColumns
+                        measurement = measurement
                     )
                     pressedZone = hitIndex
                     if (hitIndex in keys.indices) {
                         pressedHitIndex = hitIndex
                         val key = keys[hitIndex]
                         pressedKeyId = if (shiftState.mode != ShiftMode.OFF || shifted) key.label.uppercase() else key.label
-                        val unitWidth = (measurement.letterKeyWidthDp * density).toFloat()
-                        val gap = (measurement.keySpacingDp * density).toFloat()
-                        val startX = (measurement.contentStartDp * density).toFloat()
-                        pressedKeyX = startX + hitIndex * (unitWidth + gap)
+                        pressedKeyX = (
+                            KeyboardStackGeometry.layoutKeyLeftDp(key, measurement) * density
+                            ).toFloat()
                         pressedKeyY = (measurement.rowTopsDp[touchDownRow] * density).toFloat()
-                        pressedKeyWidth = unitWidth
+                        pressedKeyWidth = (
+                            KeyboardStackGeometry.layoutKeyWidthDp(key, measurement) * density
+                            ).toFloat()
                         pressedKeyHeight = (measurement.rowHeightsDp[touchDownRow] * density).toFloat()
                         touchHandler.postDelayed(keyLongPressRunnable, longPressTimeoutMs)
                     } else if (touchDownRow == 6 && hitIndex == keys.size) {
@@ -1320,20 +1360,16 @@ class KeyboardView(
                         touchHandler.postDelayed(deleteRepeat, 400)
                     }
                 } else if (touchDownRow == 7) {
-                    if (pressedBottomKeyIndex == 2) pressedKeyId = ","
-                    if (pressedBottomKeyIndex == 4) pressedKeyId = "."
+                    if (pressedBottomKeyIndex == 1) pressedKeyId = ","
+                    if (pressedBottomKeyIndex == 5) pressedKeyId = "."
                     if (pressedKeyId != null) {
-                        val gap = (measurement.keySpacingDp * density).toFloat()
-                        val startX = (measurement.contentStartDp * density).toFloat()
-                        val contentWidth = (measurement.contentWidthDp * density).toFloat()
-                        val unitWidth = (contentWidth - (bottomLabels.size - 1) * gap) / bottomWeightTotal
-                        var left = startX
-                        for (i in 0 until pressedBottomKeyIndex) {
-                            left += bottomRowWeights[i] * unitWidth + gap
-                        }
-                        pressedKeyX = left
+                        pressedKeyX = (
+                            KeyboardStackGeometry.bottomRowKeyLeftDp(pressedBottomKeyIndex, bottomRowWeights, measurement) * density
+                            ).toFloat()
                         pressedKeyY = (measurement.rowTopsDp[7] * density).toFloat()
-                        pressedKeyWidth = bottomRowWeights[pressedBottomKeyIndex] * unitWidth
+                        pressedKeyWidth = (
+                            KeyboardStackGeometry.bottomRowKeyWidthDp(pressedBottomKeyIndex, bottomRowWeights, measurement) * density
+                            ).toFloat()
                         pressedKeyHeight = (measurement.rowHeightsDp[7] * density).toFloat()
                         touchHandler.postDelayed(keyLongPressRunnable, longPressTimeoutMs)
                     } else if (pressedBottomKeyIndex == 6) {
@@ -1608,8 +1644,7 @@ class KeyboardView(
             xDp = (x / density).toDouble(),
             row = row,
             keys = keys,
-            measurement = measurement,
-            letterColumns = geometry.letterColumns
+            measurement = measurement
         )
         if (hitIndex in keys.indices) {
             val label = keys[hitIndex].label
@@ -1639,14 +1674,14 @@ class KeyboardView(
 
     private fun dispatchBottomRow(x: Float) {
         when (bottomRowIndexAt(x)) {
-            2 -> inputTarget.sendText(",")
+            1 -> inputTarget.sendText(",")
             3 -> {
                 inputTarget.commitSpace()
                 if (shiftState.autoCapitalizeEnabled && inputTarget.shouldAutoCapitalize()) {
                     shiftState.triggerAutoCapitalize()
                 }
             }
-            4 -> {
+            5 -> {
                 inputTarget.sendText(".")
                 if (shiftState.autoCapitalizeEnabled && inputTarget.shouldAutoCapitalize()) {
                     shiftState.triggerAutoCapitalize()
@@ -1848,14 +1883,11 @@ class KeyboardView(
         height: Float,
         keys: List<LayoutKey>
     ) {
-        val startX = (measurement.contentStartDp * density).toFloat()
-        val gap = (measurement.keySpacingDp * density).toFloat()
-        val unitWidth = (measurement.letterKeyWidthDp * density).toFloat()
         val isUppercase = shiftState.mode != ShiftMode.OFF || shifted
         keys.forEachIndexed { index, key ->
-            val left = startX + key.x.toFloat() * unitWidth + index * gap
+            val left = (KeyboardStackGeometry.layoutKeyLeftDp(key, measurement) * density).toFloat()
             val labelToDraw = if (isUppercase) key.label.uppercase() else key.label.lowercase()
-            val keyWidth = key.width.toFloat() * unitWidth
+            val keyWidth = (KeyboardStackGeometry.layoutKeyWidthDp(key, measurement) * density).toFloat()
             drawKey(
                 canvas,
                 left,
@@ -1870,8 +1902,9 @@ class KeyboardView(
 
     private fun drawShiftLetterRow(canvas: Canvas, top: Float, height: Float, keys: List<LayoutKey>) {
         val startX = (measurement.contentStartDp * density).toFloat()
-        val gap = (measurement.keySpacingDp * density).toFloat()
-        val unitWidth = (KeyboardStackGeometry.shiftLetterUnitWidthDp(measurement, geometry.letterColumns) * density).toFloat()
+        val shiftWidth = (KeyboardStackGeometry.shiftKeyWidthDp(keys, measurement) * density).toFloat()
+        val backspaceLeft = (KeyboardStackGeometry.backspaceLeftDp(keys, measurement) * density).toFloat()
+        val backspaceWidth = (KeyboardStackGeometry.backspaceKeyWidthDp(keys, measurement) * density).toFloat()
 
         val isShiftActive = shiftState.mode != ShiftMode.OFF || shifted
         // Icon-first shift/backspace marks (docs/11 §4: `arrow_upward` filled when on,
@@ -1888,7 +1921,7 @@ class KeyboardView(
             canvas = canvas,
             left = startX,
             top = top,
-            keyWidth = 1.5f * unitWidth,
+            keyWidth = shiftWidth,
             keyHeight = height,
             label = if (shiftGlyph == null) "⌘" else "",
             function = true,
@@ -1900,7 +1933,7 @@ class KeyboardView(
             keyGlyphPainter.draw(
                 canvas,
                 shiftGlyph,
-                startX + 0.75f * unitWidth,
+                startX + shiftWidth / 2f,
                 top + height / 2f,
                 (geometry.iconSize * density).toFloat(),
                 if (isShiftActive) onAccentColor else keyTextColor
@@ -1909,24 +1942,24 @@ class KeyboardView(
 
         val isUppercase = isShiftActive
         keys.forEachIndexed { index, key ->
-            val left = startX + key.x.toFloat() * unitWidth + (index + 1) * gap
+            val left = (KeyboardStackGeometry.layoutKeyLeftDp(key, measurement) * density).toFloat()
             val labelToDraw = if (isUppercase) key.label.uppercase() else key.label.lowercase()
+            val keyWidth = (KeyboardStackGeometry.layoutKeyWidthDp(key, measurement) * density).toFloat()
             drawKey(
                 canvas,
                 left,
                 top,
-                key.width.toFloat() * unitWidth,
+                keyWidth,
                 height,
                 labelToDraw,
                 pressed = touchDownRow == 6 && pressedZone == index
             )
         }
-        val backspaceLeft = startX + 8.5f * unitWidth + (keys.size + 1) * gap
         drawKey(
             canvas,
             backspaceLeft,
             top,
-            1.5f * unitWidth,
+            backspaceWidth,
             height,
             "",
             true,
@@ -1935,7 +1968,7 @@ class KeyboardView(
         keyGlyphPainter.draw(
             canvas,
             KeyGlyph.BACKSPACE,
-            backspaceLeft + 0.75f * unitWidth,
+            backspaceLeft + backspaceWidth / 2f,
             top + height / 2f,
             (geometry.iconSize * density).toFloat(),
             keyTextColor
@@ -1945,43 +1978,14 @@ class KeyboardView(
     private fun drawBottomRow(canvas: Canvas, top: Float, height: Float) {
         val gap = (measurement.keySpacingDp * density).toFloat()
         val startX = (measurement.contentStartDp * density).toFloat()
-        val contentWidth = (measurement.contentWidthDp * density).toFloat()
-        // Must match the hit-test and KeyboardStackGeometry.bottomRowUnitWidthDp: divide by the
-        // live weight total so "#" and Enter land exactly on contentStart/contentWidth edges
-        // (aligned with the arrow row) instead of overflowing the content area.
-        val unitWidth = (contentWidth - (bottomLabels.size - 1) * gap) / bottomWeightTotal
-        val spacebarWidth = bottomRowWeights[3] * unitWidth
-        val spacebarLeft = startX + (contentWidth - spacebarWidth) / 2f
-
-        val lefts = FloatArray(7)
-        val widths = FloatArray(7)
-
-        widths[3] = spacebarWidth
-        lefts[3] = spacebarLeft
-
-        widths[2] = bottomRowWeights[2] * unitWidth
-        lefts[2] = spacebarLeft - gap - widths[2]
-
-        widths[1] = bottomRowWeights[1] * unitWidth
-        lefts[1] = lefts[2] - gap - widths[1]
-
-        widths[0] = bottomRowWeights[0] * unitWidth
-        lefts[0] = lefts[1] - gap - widths[0]
-
-        widths[4] = bottomRowWeights[4] * unitWidth
-        lefts[4] = spacebarLeft + spacebarWidth + gap
-
-        widths[5] = bottomRowWeights[5] * unitWidth
-        lefts[5] = lefts[4] + widths[4] + gap
-
-        widths[6] = bottomRowWeights[6] * unitWidth
-        lefts[6] = lefts[5] + widths[5] + gap
+        val unitWidth = (KeyboardStackGeometry.bottomRowUnitWidthDp(measurement) * density).toFloat()
+        var left = startX
+        var spacebarCenterX = 0f
 
         bottomLabels.forEachIndexed { index, label ->
-            val keyWidth = widths[index]
-            val left = lefts[index]
+            val keyWidth = bottomRowWeights[index] * unitWidth
             val isEnter = index == 6
-            val isFunction = index == 0 || index == 1 || index == 5 || index == 6
+            val isFunction = index == 0 || index == 2 || index == 4 || index == 6
             drawKey(
                 canvas,
                 left,
@@ -1995,6 +1999,7 @@ class KeyboardView(
                 customTextColor = if (isEnter) android.graphics.Color.WHITE else null,
                 pressed = touchDownRow == 7 && pressedBottomKeyIndex == index && !isEnter
             )
+            if (index == 3) spacebarCenterX = left + keyWidth / 2f
             // Enter's mark follows the editor action (docs/11 §4); other keys are static.
             val glyph = if (index == 6) enterGlyphFor(enterAction) else bottomRowGlyphAt(index)
             if (glyph != null) {
@@ -2008,11 +2013,13 @@ class KeyboardView(
                     layoutDirection
                 )
             }
+            left += keyWidth + gap
         }
 
         // Spacebar language indicator (CR-0004): subtle, centered, actual languages only —
         // set by the IME when language state exists (e.g. "EN", "FR • EN"); empty → none.
-        if (!spacebarLabel.isNullOrEmpty()) {
+        val currentSpacebarLabel = spacebarLabel
+        if (!currentSpacebarLabel.isNullOrEmpty()) {
             textPaint.color = secondaryTextColor
             textPaint.textSize = TypedValue.applyDimension(
                 TypedValue.COMPLEX_UNIT_SP,
@@ -2021,8 +2028,8 @@ class KeyboardView(
             )
             drawCenteredText(
                 canvas,
-                spacebarLabel!!,
-                lefts[3] + widths[3] / 2f,
+                currentSpacebarLabel,
+                spacebarCenterX,
                 top,
                 height
             )
@@ -2100,7 +2107,12 @@ class KeyboardView(
         // Shape language: soft rounded keycaps driven by the theme's `keyRadius` token
         // (13dp on Paper), clamped to the key's own size so compact landscape keys and
         // chips never over-round.
-        val radius = minOf(keyRadiusPx, keyHeight * 0.32f, keyWidth * 0.5f)
+        val radius = KeyboardStackGeometry.keyCornerRadiusPx(
+            requestedRadiusPx = keyRadiusPx.toDouble(),
+            keyHeightPx = keyHeight.toDouble(),
+            keyWidthPx = keyWidth.toDouble(),
+            radiusHeightRatio = tokens.shape.keyRadiusHeightRatio
+        ).toFloat()
         canvas.drawRoundRect(
             left,
             top,

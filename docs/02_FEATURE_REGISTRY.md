@@ -7,11 +7,11 @@ Agent: add a `Status` column in your working copy (`not_started|in_progress|impl
 ## K — Keyboard core
 | ID | Feature | Src | Stg |
 |---|---|---|---|
-| K01 | Exactly 9 rows as defined (R1–R9) | U | 2 |
+| K01 | Nine supported rows (R1–R9); Balanced default has six sections R1/R4/R5/R6/R7/R8, with R2/R3/R9 optional | U, CR-0004 | 2 |
 | K02 | R1–R3 independently collapsible via 14dp handle strip + Row Switcher (tap), collapse-all/restore (swipe); persisted | U | 4 |
-| K03 | R4 permanent number row (hideable) | U,D1,D3 | 2 |
+| K03 | R4 permanent ten-digit number row in Balanced; per-row visibility remains configurable outside that preset | U,D1,D3, CR-0004 | 2 |
 | K04 | R5–R7 letter rows from layout JSON (not hard-coded QWERTY) | U,D1 | 2 |
-| K05 | R8 bottom row: `#` symbols mark, ☺ line-face Hub, comma, space, period, drawn enter mark (1.2× key icon) | U | 2 |
+| K05 | R8 order: Symbol Library, Comma, Emoji, Space, Sparkle/AI, Period, Enter; complete Symbols/Characters and Emoji destinations are SY work | U, CR-0004 | 2 |
 | K06 | R9 arrows far-left/far-right, center empty | U | 2 |
 | K07 | Back behavior hierarchy (popup→hub/modes→S-Panel→hide) | U | 2 |
 | K08 | IME switch/globe always reachable; switch-back easy | M§2.5,M§29 | 2 |
@@ -143,7 +143,7 @@ Agent: add a `Status` column in your working copy (`not_started|in_progress|impl
 ## TB — Toolbar / More
 | ID | Feature | Src | Stg |
 |---|---|---|---|
-| TB01 | R1 = 7 icons on one row: Menu (far-left), Clipboard (second), Translate, **AI (center)**, Calculator, Search, Mic (far-right); glyph box 80% of row height + 10% ink; odd visible counts 5/7/9; AI always centered; Balanced hides R2; Enter 1.9 units with a drawn return mark at 1.2× key-icon size (function style) | U,v1.4 | 5 |
+| TB01 | R1 = 7 icons in equal slots: Menu, Clipboard, Translate, AI, Calculator (`calculate`), Search, Mic; Material Symbols Rounded family; balanced glyph sizing and modestly larger Mic; odd visible counts 5/7/9; AI always centered; Balanced hides R2/R3; Enter remains coral and 1.9 units | U,v1.4, CR-0004 | 5 |
 | TB02 | Customizable: 5/7/9 visible, swipe pages for extra tools, drag reorder into slots, live preview, onboarding "pick your two favorites" | U,v1.2 | 7 |
 | TB03 | Pinned anchors (Menu, AI, Mic) stable; contextual badge only on flexible slots; long-press AI quick-switch (Ask/Search/Rewrite/Translate) | M§2.2,v1.2 | 5 |
 | TB04 | Menu sheet (☰): command-palette search, pinned & recent, categorized grid of all tools, quick toggles, settings | M§2.2,v1.2 | 5 |
@@ -432,7 +432,7 @@ Agent: add a `Status` column in your working copy (`not_started|in_progress|impl
 # ADDITIONS v1.2 — Production UI & release polish (docs 18–20)
 | ID | Feature | Stg |
 |---|---|---|
-| UI01 | Keyboard stack built to 18§2 geometry (handle strip, row heights/gaps, key widths @360/411/600, Comfort/Balanced/Minimal/Focus totals) | 2 |
+| UI01 | Keyboard stack built to 18§2 geometry (six-section Balanced layout, responsive grid, row heights/gaps, Paper key widths @360/411/600, four preset totals) | 2 |
 | UI02 | Every S-Panel module implements layout + empty/loading/error/offline/permission states per 18§12 | 5 |
 | UI03 | Menu sheet, Row Switcher, popups, Smart Menu, selection panel, voice overlay built to 18§4–11 | 5 |
 | UI04 | Companion app: all screens in 19§3 with wireframe fidelity, nav (5 tabs, rail on tablets), deep links | 7–9 |
@@ -763,4 +763,11 @@ Statuses: `tested` = host implementation + passing automated tests; `implemented
 - AL06 — tested — Correction Lock session-scoped exactly per 23§7 + D-49 clarification (`PersonalAndLockTest`).
 - AL07 — tested — suggestion freeze + lexical diversity + per-word dismissal (`SuggestionPolicyTest`).
 - G07 — implemented — context-aware Enter (CR-0003/ADR-0002): `EnterActionResolver` maps `EditorInfo` (multiline > NO_ENTER_ACTION > explicit action > KEYCODE_EVENT fallback) with 7 unit tests (`EnterActionResolverTest`); mark follows the action (`docs/11` §4 set, `EnterGlyphMappingTest`); Shift+Enter newline + Command-mode clean exit; swipe up newline / down hide (48dp, no double-fire); vertical long-press menu with only context-valid items (`EnterMenuTest`); executed once after `finishComposingText()` via `InputTarget.performEnter`. Device/emulator verification pending H-13; Send-with-reaction + pre-send check stay with XW01/XS01 (D-54).
-- K01/UI01 note — suggestion strip (R3) paints no background per owner request (D-51/CR-0003): bare `suggestionText` on `keyboardBackground`; 40dp height and hairlines unchanged; `suggestionBackground` reserved for the chip system.
+- K01/UI01 note — R3 suggestion strip still paints no background per D-51/CR-0003. Balanced hides R3 by default; its prediction/autocorrect behavior remains active and R3 stays available in custom/Comfort row settings.
+- K01 — tested — Balanced shows R1/R4/R5/R6/R7/R8; portrait/landscape visibility and stack height have `KeyboardStackGeometryTest` coverage. Updated keyboard screenshot captured on one Android 16 phone at 720×1640.
+- K03 — tested — R4 taps inserted digits on the connected phone; ten centers aligned to R5 are covered by `KeyboardStackGeometryTest`. Number long-press alternatives pass `NumberAlternativesTest`; popup selection was not verified on device.
+- K04 — tested — home/bottom anchors and symmetric Shift/Backspace widths share the R5 pitch grid (`KeyboardStackGeometryTest`); letter insertion, Shift, and Backspace taps were observed on the connected phone. Alternate layouts and device matrix remain separate evidence.
+- K05 — in_progress — R8 drawing, sizing, and hit testing use the required Symbol Library | Comma | Emoji | Space | Sparkle/AI | Period | Enter order. SY01/emoji picker destinations are not wired; do not claim the complete library or picker works.
+- TB01 — in_progress — default icon order, `apps` and `calculate` paths, rounded key icon parsing, and larger Mic ratios are covered by icon/metrics tests. Calculator opened and evaluated `2+2=4` on device; Menu, Clipboard, Translate, AI, Search, and Mic currently have no tap routes.
+- UI01 — tested — shared number/letter pitch, matching touch geometry, row budget, key-radius token, and balanced outer-group tests pass; updated-APK screenshot was inspected on one Android 16 phone. Other form factors and accessibility modes remain H-13 evidence.
+- SY01 — blocked — complete Symbols and Characters library/picker route is a Stage 6 dependency blocked by H-14's human license/source review. The `emoji_symbols` key is currently a visual entry point with no library navigation or insertion route.

@@ -15,8 +15,7 @@ import android.view.View
  * - TRANSLATE: Material `translate`
  * - AI: Material `auto_awesome` — neutral charcoal, no permanent badge (CR-0004/D-56;
  *   accent appears only on active/pressed/processing states)
- * - CALCULATOR: Material `calculate` drawn in the reference's lighter outline language,
- *   optically scaled to match the filled glyphs
+ * - CALCULATOR: Material Symbols Rounded `calculate`, matching the filled glyph family
  * - SEARCH: Material `search`
  * - MIC: filled Material `mic` inside a round warm-white chip (reference microphone chip)
  */
@@ -24,17 +23,12 @@ internal class ToolbarIconPainter {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
     }
-    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-        strokeJoin = Paint.Join.ROUND
-        strokeWidth = STROKE
-    }
-
+    private val apps = materialPath(MaterialToolbarPaths.APPS)
     private val appsGrid = appsGridFilledPath()
     private val aiSparkle = materialPath(MaterialToolbarPaths.AUTO_AWESOME)
     private val clipboard = materialPath(MaterialToolbarPaths.CLIPBOARD)
     private val translate = materialPath(MaterialToolbarPaths.TRANSLATE)
+    private val calculator = materialPath(MaterialToolbarPaths.CALCULATOR)
     private val magnifier = materialPath(MaterialToolbarPaths.SEARCH)
     private val mic = materialPath(MaterialToolbarPaths.MIC)
 
@@ -58,7 +52,7 @@ internal class ToolbarIconPainter {
         fill.color = iconColor
 
         when (tool) {
-            ToolbarTool.MENU -> drawMaterial(canvas, sizePx) { canvas.drawPath(appsGrid, fill) }
+            ToolbarTool.MENU -> drawMaterial(canvas, sizePx) { canvas.drawPath(apps, fill) }
             ToolbarTool.CLIPBOARD -> drawMaterial(canvas, sizePx) {
                 canvas.drawPath(clipboard, fill)
                 drawClipboardBars(canvas)
@@ -69,10 +63,7 @@ internal class ToolbarIconPainter {
                 // charcoal treatment as the other icons — no permanent accent badge.
                 // The accent appears only on active/pressed/processing states (D-56).
                 drawMaterial(canvas, sizePx) { canvas.drawPath(aiSparkle, fill) }
-            ToolbarTool.CALCULATOR ->
-                // Slightly larger than the other glyphs: the outline style carries less
-                // ink, so it needs the extra box to match their optical size.
-                drawMaterial(canvas, sizePx * CALC_SIZE_GAIN) { drawOutlinedCalculator(canvas) }
+            ToolbarTool.CALCULATOR -> drawMaterial(canvas, sizePx) { canvas.drawPath(calculator, fill) }
             ToolbarTool.SEARCH -> drawMaterial(canvas, sizePx) { canvas.drawPath(magnifier, fill) }
             ToolbarTool.MIC -> {
                 val chipPx = sizePx / ToolbarMetrics.MIC_GLYPH_RATIO
@@ -155,34 +146,7 @@ internal class ToolbarIconPainter {
         canvas.drawRoundRect(left, 15.4f, shortRight, 15.4f + barH, r, r, fill)
     }
 
-    /**
-     * Calculator drawn in the reference's lighter outline language (stroke frame,
-     * display band, − + − = marks) instead of the heavy filled Material glyph.
-     * Runs inside the scaled 24-unit space, so stroke widths are in icon units and
-     * render at the same optical weight as the other outlined icons.
-     */
-    private fun drawOutlinedCalculator(canvas: Canvas) {
-        stroke.color = fill.color
-        stroke.strokeWidth = 1.7f
-        // Frame
-        canvas.drawRoundRect(4f, 3f, 20f, 21f, 2.4f, 2.4f, stroke)
-        // Display separator
-        canvas.drawLine(4f, 9f, 20f, 9f, stroke)
-        // Marks: −  +  /  −  =
-        canvas.drawLine(7f, 12.4f, 10.6f, 12.4f, stroke)
-        canvas.drawLine(13.4f, 12.9f, 17f, 12.9f, stroke)
-        canvas.drawLine(15.2f, 11.1f, 15.2f, 14.7f, stroke)
-        canvas.drawLine(7f, 17.6f, 10.6f, 17.6f, stroke)
-        canvas.drawLine(13.4f, 16.8f, 17f, 16.8f, stroke)
-        canvas.drawLine(13.4f, 18.6f, 17f, 18.6f, stroke)
-        stroke.strokeWidth = STROKE
-    }
-
     private companion object {
         const val GRID = 24f
-        const val STROKE = 2.0f
-
-        /** Optical size gain for the outlined calculator glyph. */
-        const val CALC_SIZE_GAIN = 1.16f
     }
 }

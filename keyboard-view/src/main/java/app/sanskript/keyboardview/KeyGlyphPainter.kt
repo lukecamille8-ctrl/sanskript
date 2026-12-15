@@ -12,9 +12,9 @@ import android.view.View
 internal enum class KeyGlyph {
     ARROW_LEFT,
     ARROW_RIGHT,
-    SYMBOLS,
-    SYMBOL_HUB,
-    SETTINGS,
+    SYMBOL_LIBRARY,
+    EMOJI,
+    AI_SPARKLE,
     RETURN,
     SEND,
     SEARCH,
@@ -28,9 +28,9 @@ internal enum class KeyGlyph {
 }
 
 internal fun bottomRowGlyphAt(keyIndex: Int): KeyGlyph? = when (keyIndex) {
-    0 -> KeyGlyph.SYMBOLS
-    1 -> KeyGlyph.SYMBOL_HUB
-    5 -> KeyGlyph.SETTINGS
+    0 -> KeyGlyph.SYMBOL_LIBRARY
+    2 -> KeyGlyph.EMOJI
+    4 -> KeyGlyph.AI_SPARKLE
     6 -> KeyGlyph.RETURN
     else -> null
 }
@@ -66,8 +66,12 @@ internal class KeyGlyphPainter {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
     }
-    private val symbols = hashMark()
-    private val hubFace = Path().apply { addCircle(12f, 12f, 8.7f, Path.Direction.CW) }
+    private val symbolLibrary = materialPath(MaterialToolbarPaths.EMOJI_SYMBOLS)
+        .apply {
+            addCircle(14.5f, 14.5f, 1.5f, Path.Direction.CW)
+            addCircle(19.5f, 19.5f, 1.5f, Path.Direction.CW)
+        }
+    private val emojiFace = Path().apply { addCircle(12f, 12f, 8.7f, Path.Direction.CW) }
     private val hubSmile = Path().apply {
         moveTo(8.2f, 13.9f)
         quadTo(12.0f, 17.5f, 15.8f, 13.9f)
@@ -101,14 +105,14 @@ internal class KeyGlyphPainter {
         stroke.color = color
         fill.color = color
         when (glyph) {
-            KeyGlyph.SYMBOLS -> canvas.drawPath(symbols, stroke)
-            KeyGlyph.SYMBOL_HUB -> {
-                canvas.drawPath(hubFace, stroke)
+            KeyGlyph.SYMBOL_LIBRARY -> canvas.drawPath(symbolLibrary, fill)
+            KeyGlyph.EMOJI -> {
+                canvas.drawPath(emojiFace, stroke)
                 canvas.drawCircle(9.1f, 10.0f, 1.1f, fill)
                 canvas.drawCircle(14.9f, 10.0f, 1.1f, fill)
                 canvas.drawPath(hubSmile, stroke)
             }
-            KeyGlyph.SETTINGS -> canvas.drawPath(sparkle, stroke)
+            KeyGlyph.AI_SPARKLE -> canvas.drawPath(sparkle, stroke)
             KeyGlyph.RETURN -> canvas.drawPath(returnArrow, stroke)
             KeyGlyph.ARROW_LEFT -> canvas.drawPath(arrowLeft, stroke)
             KeyGlyph.ARROW_RIGHT -> canvas.drawPath(arrowRight, stroke)
@@ -128,15 +132,25 @@ internal class KeyGlyphPainter {
         canvas.restore()
     }
 
-    private fun hashMark(): Path = Path().apply {
-        moveTo(6.5f, 9.2f)
-        lineTo(17.5f, 9.2f)
-        moveTo(6.5f, 14.8f)
-        lineTo(17.5f, 14.8f)
-        moveTo(9.2f, 5.5f)
-        lineTo(9.2f, 18.5f)
-        moveTo(14.8f, 5.5f)
-        lineTo(14.8f, 18.5f)
+    private fun materialPath(pathData: List<String>): Path = Path().apply {
+        pathData.forEach { data ->
+            MaterialIconPathParser.parse(data).contours.forEach { contour ->
+                moveTo(contour.startX, contour.startY)
+                var index = 0
+                while (index < contour.cubics.size) {
+                    cubicTo(
+                        contour.cubics[index],
+                        contour.cubics[index + 1],
+                        contour.cubics[index + 2],
+                        contour.cubics[index + 3],
+                        contour.cubics[index + 4],
+                        contour.cubics[index + 5]
+                    )
+                    index += 6
+                }
+                if (contour.closed) close()
+            }
+        }
     }
 
     /**

@@ -9,22 +9,22 @@ Platform: **Android only** (minSdk 26; targetSdk = the level Google Play require
 ## 2. Product principles (all binding)
 Typing first (offline, no account) · local first · user control (no unrequested replacement/sending/recording) · progressive disclosure · stable muscle memory (QWERTY geometry preserved; pinned controls never move) · reversible (preview, diff, exact undo) · honest intelligence · privacy transparency · accessibility foundational · no dead ends (one-step return to typing; Back works everywhere) · "alive, not annoying" (no unsolicited popups, dismissed hints never return).
 
-## 3. Keyboard anatomy — EXACTLY 9 ROWS (top → bottom)
-| Row | Name | Content | Collapsible |
+## 3. Keyboard anatomy — 9 supported rows; six-section Balanced default
+| Row | Name | Content | Balanced default |
 |---|---|---|---|
-| R1 | **Toolbar — ICONS ONLY, 7 icons by default** | `Menu` (far-left) · `Clipboard` · `Translate` · `AI` (center, hero) · `Calculator` · `Search` · `Mic` (far-right). Visible count is always odd (5/7/9) so **AI stays centered**; extra tools live on swipe pages and in the Menu. Default preset is Balanced, so the editorial row is collapsed and only this tools row shows | YES |
-| R2 | **Editorial row — ICONS ONLY** | ↶ Undo · ↷ Redo · select-all · ✂ Cut · ⧉ Copy · 📋 Paste · Aa case-cycle · find/replace · **B** *I* wrap · cursor tools… (paged, swipe: Editorial / Developer / Format). Exact Material Symbols in `11_ICON_CATALOG.md` | YES |
-| R3 | **Smart row** | Suggestions (typed/best/alt), autocorrect feedback chips, punctuation chips, emoji predictions, OTP/calc/date chips, inline autofill | YES |
-| R4 | **Number row** | 1 2 3 4 5 6 7 8 9 0 (long-press → !@#$%^&*() ) | (hide in settings) |
-| R5 | Letters row 1 | Q W E R T Y U I O P (active layout's top row) | — |
-| R6 | Letters row 2 | A S D F G H J K L (active layout's home row) | — |
-| R7 | Letters row 3 | **Shift/CapsLock**, Z X C V B N M, **Delete** | — |
-| R8 | Bottom row | `#` Symbols layer · `☺` Symbol Hub · `,` · **Space** · `.` · **Enter** | — |
-| R9 | Arrow row | `◀` at far-left, `▶` at far-right, **center intentionally empty** | — |
+| R1 | **Toolbar — ICONS ONLY, 7 icons by default** | Menu · Clipboard · Translate · AI assistant · Calculator · Search · Microphone, in that order | Yes |
+| R2 | **Editorial row — ICONS ONLY** | Undo · Redo · select-all · Cut · Copy · Paste · case-cycle · find/replace · bold/italic · cursor tools (paged) | Optional |
+| R3 | **Smart row** | Suggestions, autocorrect feedback, punctuation/emoji predictions, OTP/calc/date chips, inline autofill | Optional |
+| R4 | **Dedicated number row** | 1 2 3 4 5 6 7 8 9 0; long-press alternatives remain available | Yes |
+| R5 | Letters row 1 | Q W E R T Y U I O P (active layout's top row) | Yes |
+| R6 | Letters row 2 | A S D F G H J K L (active layout's home row) | Yes |
+| R7 | Letters row 3 | Shift/Caps Lock · Z X C V B N M · Backspace | Yes |
+| R8 | Bottom row | **Symbol Library · Comma · Emoji · Space · Sparkle/AI · Period · Enter** | Yes |
+| R9 | Arrow row | Left and right cursor arrows; center intentionally empty | Optional |
 
 Rules:
-- R1–R3 each collapse/expand independently through the **always-visible 14dp handle strip** at the top of the keyboard: tap → Row Switcher (three toggles), swipe down = collapse all three, swipe up = restore; dots show which rows are collapsed (18_UI_SPEC §3). 200ms animation (instant if reduce-motion); state persisted per orientation and per profile. 123 layer temporarily reveals R2 as the Tools Strip (§4.12).
-- Row heights (starting tokens, user-scalable 70–130%; exact geometry and totals in 18_UI_SPEC §2): R1 40dp, R2 36, R3 40, R4 38, R5–R7 44 each, R8 44, R9 30 + 14dp handle strip (Comfort ≈404dp, Balanced ≈368, Minimal ≈328, Focus ≈288). Presets chosen in onboarding: **Comfort** (all 9 rows), **Balanced** (default: R2 collapsed), **Minimal** (R3 + R4–R9). Landscape auto-collapses R1/R2 and hides R9 unless user overrides.
+- R1–R3 remain independently available through the **always-visible 14dp handle strip**: tap → Row Switcher, swipe down = collapse, swipe up = restore; dots show collapsed optional rows. Balanced starts with R2 Editorial and R3 Smart hidden. Its default composition is exactly six sections: R1, R4, R5, R6, R7, R8. R2/R3 and R9 remain available in Comfort/custom row settings; the number row is on in Balanced. Prediction/autocorrection continue to run when R3 is hidden. 123 layer may temporarily reveal R2 as the Tools Strip (§4.12).
+- Row heights (starting tokens, user-scalable 70–130%; exact geometry and totals in 18_UI_SPEC §2): R1 40dp, R2 36, R3 40, R4 38, R5–R7 44 each, R8 44, R9 30 + 14dp handle strip. Baseline totals including handle, gaps, and bottom padding: Comfort 415dp, Balanced 305dp (R2/R3/R9 hidden), Minimal 339dp, Focus 299dp. Landscape keeps R1 and R4 visible; it auto-collapses R2/R3 and hides R9.
 - Letter rows come from the active **layout JSON** (QWERTY/AZERTY/QWERTZ/Dvorak/Colemak/Workman/Cyrillic/Arabic/Indic/…); "Q to P" is the QWERTY default only. Physical key geometry (x,y,w,h) in the layout drives proximity logic.
 - R9 center is a deliberate dead zone (protects the system gesture-bar area from accidental taps). Optional hide-pill there is OFF by default (see decisions log D-12).
 - Back press order: close popup → close Symbol Hub/Markdown/Drawing → collapse S-Panel overlay → hide keyboard.
@@ -82,11 +82,12 @@ Tap: IME action from `EditorInfo.imeOptions` (Send/Go/Search/Next/Done/newline) 
 ### 4.5b Space
 Tap: space. Double-tap: ". " (setting). **Swipe horizontally (> 8dp slop): trackpad cursor** (character; slow-drag fine, fast = coarse; vertical drag moves lines). **Hold without moving (350ms): Smart Menu** (2×4 glide-select): Switch language · Dictate · Insert date/time · Calculate selection/number · Paste last clip · Snippets · Rewrite/Tone · Fix last word. Slop distinguishes the two; Arbiter test required.
 
-### 4.6 Period `.` (R8) — hold: **8 most-used punctuation, 2 rows × 4**, glide to select, release inserts. Defaults `? ! , : ; ' " …`, adaptive to the user's top-8 over 30 days, language-aware (¿ ¡ ، ؟ 。 ， ！ ।). Swipe-up quick = `?`. Swipe from `.`/`,` onto Space = punctuation + space + next-capital (D3).
-### 4.7 Comma `,` — hold: **10 most recent emojis, 2 rows × 5**, glide-select (defaults to popular until history exists). 
+### 4.6 Period `.` (R8, sixth key) — hold: **8 most-used punctuation, 2 rows × 4**, glide to select, release inserts. Defaults `? ! , : ; ' " …`, adaptive to the user's top-8 over 30 days, language-aware (¿ ¡ ، ؟ 。 ， ！ ।). Swipe-up quick = `?`. Swipe from `.`/`,` onto Space = punctuation + space + next-capital (D3).
+### 4.7 Comma `,` (R8, second key) — hold: **10 most recent emojis, 2 rows × 5**, glide-select (defaults to popular until history exists).
 ### 4.8 Arrows (R9) — tap: ±1 char; hold: repeat then word-wise; with Shift-held or "select" toggle: extends selection; works across bidi (logical direction in RTL).
 ### 4.9 Letters — tap, glide typing, long-press popup (4.3), optional swipe-up/down for secondary symbol (OFF by default; conflicts with glide, Arbiter handles), touch-down commit option (uses composing region to remain undoable/replaceable).
-### 4.10 `☺ Symbol Hub` key — opens full-screen Hub (module spec §SY). Long-press: keyboard/language picker. `#` symbols key — opens the 123 layer (§4.12); it shows a hash mark because R4 already carries digits and this layer holds symbols only (D-10). Globe behavior: Space-menu language switch + IME switcher always reachable (platform requirement).
+### 4.10 Symbol Library and Emoji (R8, first and third keys)
+The first key opens the complete Symbols and Characters library defined in the SY module: math, Greek, currency, punctuation, fractions, superscripts/subscripts, arrows, Unicode symbols, kaomojis, text emoticons, decorative characters, and special typography. The third key opens Emoji. The adjacent keys are Comma (second), Space (fourth), Sparkle/AI (fifth), Period (sixth), and Enter (seventh). Long-pressing the Symbol Library key retains the keyboard/language picker entry point. The full library and emoji-picker integrations remain gated by their SY registry implementation; the key labels/icons do not imply those modules are already shipped.
 ### 4.11 Two-finger swipe left/right: select word-wise; up/down: select paragraph. Shake-to-undo (setting). Draw-gesture shortcuts: draw **C** copy, **V** paste, **S** save-to-pins, **X** cut, **Z** undo on the keyboard surface in Gesture Draw mode.
 ### 4.12 `123` layer
 Primary symbols (R5: `[ ] { } # % ^ * + =` · R6: `- / : ; ( ) $ & @ "` · R7: `#+=` `. , ? ! '` ⌫). `#+=` page: `[ ] { } # % ^ * + = _ \ | ~ < > € £ ¥ • ° ± × ÷ ≠ ≈`. R4 stays digits. **Tools Strip**: while in 123, R2 becomes a scrollable strip of tool icons — Draw/Handwrite, Camera-OCR, QR, Calculator, Converter, Emoji Maker, Kaomoji, Snippets, Symbol Hub, Dev row, Dialer, Password generator, Date/Time, Secret code, Sound board. Max 20 symbols on flat layers; the rest live in the Hub (D1 constraint).

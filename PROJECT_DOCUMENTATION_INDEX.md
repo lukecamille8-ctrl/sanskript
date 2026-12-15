@@ -3,8 +3,8 @@
 This index inventories all Markdown documentation files in the Sanskript™ project in compliance with Gate 0 review protocols.
 
 ## Inventory Summary
-- **Total Markdown Documents Discovered**: 44
-- **Total Documents Successfully Reviewed**: 44
+- **Total Markdown Documents Discovered**: 53
+- **Total Documents Successfully Reviewed**: 53
 - **Inaccessible / Excluded**: 0 (Git internals excluded)
 
 ---
@@ -13,6 +13,8 @@ This index inventories all Markdown documentation files in the Sanskript™ proj
 
 | File Path | Main Subject / Scope | Architectural / Design Impact |
 |---|---|---|
+| `.artifacts/a59b9c19-0813-4dd6-830c-e89558e71eef/implementation_plan.artifact.md` | Generated implementation plan | Session planning context |
+| `.kilo/plans/1797284526452-advanced-longpress-number-row.md` | Number-row long-press plan | Existing keyboard interaction context |
 | `AGENTS.md` | Operating rules, engineering & design standards | Non-negotiable code, UI, and privacy standards |
 | `AGENT_COORDINATION.md` | Multi-agent collaboration protocols | Task partitioning and handoff standards |
 | `AGENT_PROMPTS.md` | Prompt engineering guidelines | Standardized instructions for agent tasks |
@@ -21,7 +23,10 @@ This index inventories all Markdown documentation files in the Sanskript™ proj
 | `AUTOPILOT.md` | Automated build & verification guidelines | CI/CD and automated test expectations |
 | `HANDOFF.md` | Session handoff status | State tracking between sessions |
 | `HUMAN_BLOCKERS.md` | Human action queue | Console clicks, API keys, and device actions |
+| `ICON_SYSTEM_STANDARD.md` | Shared icon system standard | Glyph family, optical sizing, and icon accessibility contract |
 | `PROGRESS.md` | Stage and stage-gate tracking ledger | Single status ledger for release readiness |
+| `PROJECT_DOCUMENTATION_INDEX.md` | Recursive Markdown inventory | Documentation review scope and completeness |
+| `PROJECT_REQUIREMENTS_REGISTER.md` | Owner requirements register | Cross-document traceability |
 | `README.md` | Project overview | High-level introduction and module map |
 | `docs/01_PRODUCT_SPEC.md` | Product specification | Core vision: local-first, offline typing, privacy |
 | `docs/02_FEATURE_REGISTRY.md` | Feature registry (K01–Kxx, Gxx, etc.) | Master tracking of feature implementation status |
@@ -51,8 +56,13 @@ This index inventories all Markdown documentation files in the Sanskript™ proj
 | `docs/26_WORKSHOP_SYSTEM.md` | Workshop system | Customization and user tooling |
 | `docs/27_SPANEL_AI_CHAT_AND_IMAGES.md` | S-Panel AI chat specs | On-device AI integration and panels |
 | `docs/CHANGELOG.md` | Changelog | Version history |
-| `docs/CHANGE_REQUESTS/CR-0001-...` | Change requests | Reference design alignment |
-| `docs/DECISIONS/ADR-0001-...` | Architectural decision records | Default paper theme and layout choices |
+| `docs/CHANGE_REQUESTS/CR-0001-keyboard-reference-design.md` | Change request | Initial reference keyboard design |
+| `docs/CHANGE_REQUESTS/CR-0002-keyboard-reference-alignment.md` | Change request | Paper theme and reference alignment |
+| `docs/CHANGE_REQUESTS/CR-0003-enter-system-and-transparent-suggestions.md` | Change request | Enter behavior and suggestion-strip appearance |
+| `docs/CHANGE_REQUESTS/CR-0004-keyboard-final-visual-balance.md` | Change request | Final keyboard geometry and layout correction |
+| `docs/DECISIONS/ADR-0001-keyboard-paper-default.md` | Decision record | Paper default theme and keyboard choices |
+| `docs/DECISIONS/ADR-0002-enter-system-and-r3-strip.md` | Decision record | Contextual Enter and transparent suggestions |
+| `docs/DECISIONS/ADR-0003-keyboard-final-balance.md` | Decision record | Six-section Balanced layout and shared key grid |
 | `docs/KEYBOARD_LAB_REPORT.md` | Keyboard lab reports | Performance and latency benchmarks |
 | `docs/LICENSES.md` | License compliance | SBOM and license verification |
-| `sources/01_MASTER_SPEC_...` | Original master spec | Foundational requirements reference |
+| `sources/01_MASTER_SPEC_formerly_OmniType.md` | Original master specification | Foundational requirements reference |

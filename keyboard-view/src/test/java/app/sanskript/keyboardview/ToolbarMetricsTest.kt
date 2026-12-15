@@ -54,14 +54,15 @@ class ToolbarMetricsTest {
     }
 
     @Test
-    fun micChipMatchesTheReferenceProportion() {
-        // The reference microphone chip reads at about 74% of the row height.
+    fun micChipAndGlyphAreLargerThanThePreviousProportion() {
         val phones = listOf(30f to 50.6f, 33.9f to 57.9f, 40f to 63.1f)
         phones.forEach { (row, slot) ->
             val chip = ToolbarMetrics.micPx(rowHeightPx = row, slotWidthPx = slot)
             assertTrue("mic chip $chip must fit row $row", chip <= row)
             assertTrue("mic chip $chip must fit slot $slot", chip <= slot)
-            assertEquals(row * 0.74f, chip, 0.01f)
+            assertEquals(row * 0.82f, chip, 0.01f)
         }
+        assertEquals(0.90f, ToolbarMetrics.MIC_GLYPH_RATIO, 0.0001f)
+        assertTrue(ToolbarMetrics.MIC_HEIGHT_RATIO > 0.74f)
     }
 }

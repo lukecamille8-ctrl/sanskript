@@ -6,16 +6,16 @@ import org.junit.Test
 
 class BottomRowLongPressActionTest {
     @Test
-    fun longPressOnSymbolHubKeyRequestsInputMethodPicker() {
+    fun longPressOnSymbolLibraryKeyRequestsInputMethodPicker() {
         assertEquals(
             BottomRowLongPressAction.SHOW_IME_PICKER,
-            resolveBottomRowLongPressAction(keyIndex = 1, isLongPress = true)
+            resolveBottomRowLongPressAction(keyIndex = 0, isLongPress = true)
         )
     }
 
     @Test
-    fun shortTapOnSymbolHubKeyDoesNotRequestInputMethodPicker() {
-        assertNull(resolveBottomRowLongPressAction(keyIndex = 1, isLongPress = false))
+    fun shortTapOnSymbolLibraryKeyDoesNotRequestInputMethodPicker() {
+        assertNull(resolveBottomRowLongPressAction(keyIndex = 0, isLongPress = false))
     }
 
     @Test

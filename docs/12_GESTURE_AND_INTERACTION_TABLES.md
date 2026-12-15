@@ -29,14 +29,15 @@ All distances in **dp**, times in **ms**. Values are starting points to be tuned
 | Letter | ✔ char | ✔ popup (PFM → symbols → accents) | ○ secondary symbol | ○ number/secondary | glide start | glide start | — | Shift-armed: PFM |
 | Number | ✔ digit | ✔ symbol popup | ○ | — | — | — | — | — |
 | Shift | ✔ one-shot | ✔ arm commands / caps | — | — | — | — | ✔ caps lock | with letter |
-| Delete | ✔ 1 char | ✔ repeat→word | ✔ undo delete | ✔ forward delete | ✔ glide-delete | ○ redo-restore while gliding | — | Shift+Del word |
-| Space | ✔ space | ✔ Smart Menu (no move) | ○ language next | ○ language prev | ✔ trackpad ← | ✔ trackpad → | ✔ ". " | — |
-| Period | ✔ . | ✔ 8-punct popup | ✔ ? | — | — | ✔ onto Space = punct+space+cap | — | — |
-| Comma | ✔ , | ✔ 10 recent emoji | ○ ; | — | — | ✔ onto Space | — | — |
-| Enter | ✔ IME action | ✔ menu | ✔ newline | ✔ hide keyboard | — | — | Shift = newline (D-53) | — |
-| 123 | ✔ layer | ✔ lock layer | — | — | — | — | — | — |
-| ☺ Hub | ✔ open Hub | ✔ keyboard/language picker | — | — | — | — | — | — |
-| Arrows | ✔ ±1 | ✔ repeat→word | — | — | — | — | — | Shift-held: select |
+| Backspace | ✔ 1 char | ✔ repeat→word | ✔ undo delete | ✔ forward delete | ✔ glide-delete | ○ redo-restore while gliding | — | Shift+Del word |
+| Symbol Library (R8 first) | ✔ open Symbols and Characters | ✔ keyboard/language picker | — | — | — | — | — | — |
+| Comma (R8 second) | ✔ `,` | ✔ 10 recent emoji | ○ `;` | — | — | ✔ onto Space | — | — |
+| Emoji (R8 third) | ✔ open Emoji picker | — | — | — | — | — | — | — |
+| Space (R8 fourth) | ✔ space | ✔ Smart Menu (no move) | ○ language next | ○ language prev | ✔ trackpad ← | ✔ trackpad → | ✔ ". " | — |
+| Sparkle/AI (R8 fifth) | ✔ AI action | ✔ quick-switch | — | — | — | — | — | — |
+| Period (R8 sixth) | ✔ `.` | ✔ 8-punct popup | ✔ `?` | — | — | ✔ onto Space = punct+space+cap | — | — |
+| Enter (R8 seventh) | ✔ IME action | ✔ menu | ✔ newline | ✔ hide keyboard | — | — | Shift = newline (D-53) | — |
+| Arrows (optional R9) | ✔ ±1 | ✔ repeat→word | — | — | — | — | — | Shift-held: select |
 | R1 icons (Menu, Clipboard, Translate, Mic) | ✔ run | ✔ label bubble (edit mode: reorder) | — | — | middle zone swipes to extra pages (anchors don't scroll) | ← → pages | — | — |
 | R1 AI (center) | ✔ open AI | ✔ quick-switch chips (Ask/Search/Rewrite/Translate) | ✔ open Selection panel | — | page swipe | page swipe | — | — |
 | R2 icons | ✔ run | ✔ label bubble | — | — | swipe pages | swipe pages | — | — |

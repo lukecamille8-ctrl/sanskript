@@ -14,12 +14,10 @@ class KeyboardStackGeometryTest {
 
     @Test
     fun allPresetsMatchDocumentedStackHeights() {
-        // CR-0004: rows follow the docs/01 §3 budget (R1 40, R3 40, R5–R7 44) with the
-        // owner brief's 7dp vertical breathing room (gaps 0,0,5,7,7,7,7,4 = 37) and the
-        // cursor-arrow row (R9) visible in COMFORT and BALANCED.
+        // CR-0004: Balanced hides R2/R3/R9; the other portrait preset baselines stay intact.
         val expected = mapOf(
             KeyboardPreset.COMFORT to 415.0,
-            KeyboardPreset.BALANCED to 379.0,
+            KeyboardPreset.BALANCED to 305.0,
             KeyboardPreset.MINIMAL to 339.0,
             KeyboardPreset.FOCUS to 299.0
         )
@@ -41,10 +39,10 @@ class KeyboardStackGeometryTest {
         // CR-0004: on a modern tall phone the portrait presets must size the stack at
         // (or within a few dp of) the docs/01 §3 baseline so letter rows render at
         // their 44dp token height with full 7dp gaps instead of being squeezed.
-        val balanced = KeyboardStackGeometry.measure(411.0, 892.0, KeyboardPreset.BALANCED, tokens)
+        val balanced = KeyboardStackGeometry.measure(411.0, 914.0, KeyboardPreset.BALANCED, ThemeTokens.paper())
         assertTrue(
-            "BALANCED stack ${balanced.stackHeightDp} should approach its 379dp baseline",
-            balanced.stackHeightDp >= 379.0 * 0.99
+            "BALANCED stack ${balanced.stackHeightDp} should approach its 305dp baseline",
+            balanced.stackHeightDp >= 305.0 * 0.99
         )
         val letterRow = balanced.rowHeightsDp[5]
         assertTrue("Letter row $letterRow must stay substantial", letterRow >= 43.0)
@@ -70,10 +68,13 @@ class KeyboardStackGeometryTest {
                 assertTrue("${widthDp}x${heightDp} $preset keyWidth > 0", m.letterKeyWidthDp > 0.0)
 
                 if (isLandscape) {
-                    assertFalse("Landscape hides R1", 0 in m.visibleRows)
                     assertFalse("Landscape hides R2", 1 in m.visibleRows)
+                    assertFalse("Landscape hides R3", 2 in m.visibleRows)
                     assertFalse("Landscape hides R9", 8 in m.visibleRows)
                     assertTrue("Landscape keeps typing rows", listOf(3, 4, 5, 6, 7).all(m.visibleRows::contains))
+                    if (preset == KeyboardPreset.BALANCED || preset == KeyboardPreset.COMFORT) {
+                        assertTrue("Landscape keeps toolbar visible", 0 in m.visibleRows)
+                    }
                 }
 
                 var prevBottom = m.handleStripHeightDp
@@ -106,6 +107,70 @@ class KeyboardStackGeometryTest {
         assertTrue(largePortrait.letterKeyWidthDp < largeLandscape.letterKeyWidthDp)
         assertEquals(mediumPortrait.letterKeyWidthDp * (320.0 / 411.0), smallPortrait.letterKeyWidthDp, 0.01)
         assertEquals(mediumPortrait.letterKeyWidthDp * (800.0 / 411.0), largePortrait.letterKeyWidthDp, 0.01)
+    }
+
+    @Test
+    fun balancedDefaultHasSixRowsInPortraitAndLandscape() {
+        val portrait = KeyboardStackGeometry.measure(411.0, 914.0, KeyboardPreset.BALANCED, ThemeTokens.paper())
+        val landscape = KeyboardStackGeometry.measure(914.0, 411.0, KeyboardPreset.BALANCED, ThemeTokens.paper())
+        val expectedRows = listOf(0, 3, 4, 5, 6, 7)
+
+        assertEquals(expectedRows, portrait.visibleRows)
+        assertEquals(expectedRows, landscape.visibleRows)
+        assertEquals(305.0, KeyboardStackGeometry.measure(411.0, 0.0, KeyboardPreset.BALANCED, ThemeTokens.paper()).stackHeightDp, 0.001)
+    }
+
+    @Test
+    fun numberAndStaggeredQwertyCentersShareOnePitchGrid() {
+        val paper = ThemeTokens.paper()
+        val m = KeyboardStackGeometry.measure(411.0, 0.0, KeyboardPreset.BALANCED, paper)
+        val pitch = m.letterKeyWidthDp + m.keySpacingDp
+        val top = layout.rows[0]
+        val home = layout.rows[1]
+        val bottom = layout.rows[2]
+
+        for (index in 0 until 10) {
+            val numberCenter = m.contentStartDp + index * pitch + m.letterKeyWidthDp / 2.0
+            assertEquals(numberCenter, KeyboardStackGeometry.layoutKeyCenterDp(top[index], m), 0.0001)
+        }
+
+        val alignedPairs = listOf("s" to "z", "d" to "x", "f" to "c", "g" to "v", "h" to "b", "j" to "n", "k" to "m")
+        for ((homeLabel, bottomLabel) in alignedPairs) {
+            val homeKey = home.single { it.label == homeLabel }
+            val bottomKey = bottom.single { it.label == bottomLabel }
+            assertEquals(
+                "$homeLabel and $bottomLabel centers",
+                KeyboardStackGeometry.layoutKeyCenterDp(homeKey, m),
+                KeyboardStackGeometry.layoutKeyCenterDp(bottomKey, m),
+                0.0001
+            )
+        }
+
+        assertEquals(
+            "Shift and Backspace widths are symmetric",
+            KeyboardStackGeometry.shiftKeyWidthDp(bottom, m),
+            KeyboardStackGeometry.backspaceKeyWidthDp(bottom, m),
+            0.0001
+        )
+    }
+
+    @Test
+    fun bottomRowUsesEqualOuterGroupsAndSpaceIsNinePointEightPercentWider() {
+        val oldWeights = listOf(1.9f, 1.2f, 1.0f, 4.0f, 1.0f, 1.2f, 1.9f)
+        val m = KeyboardStackGeometry.measure(411.0, 0.0, KeyboardPreset.BALANCED, ThemeTokens.paper())
+        val leftGroup = bottomRowWeights.take(3).sum()
+        val rightGroup = bottomRowWeights.drop(4).sum()
+        val newWidth = KeyboardStackGeometry.bottomRowKeyWidthDp(3, bottomRowWeights, m)
+        val oldUnit = (m.contentWidthDp - 6.0 * m.keySpacingDp) / oldWeights.sum()
+        val oldWidth = oldWeights[3] * oldUnit
+
+        assertEquals(leftGroup, rightGroup, 0.001f)
+        assertEquals(9.8, (newWidth / oldWidth - 1.0) * 100.0, 0.1)
+
+        for (index in bottomRowWeights.indices) {
+            val center = KeyboardStackGeometry.bottomRowKeyCenterDp(index, bottomRowWeights, m)
+            assertEquals(index, KeyboardStackGeometry.bottomRowIndexAtDp(center, bottomRowWeights, m))
+        }
     }
 
     @Test
@@ -154,10 +219,10 @@ class KeyboardStackGeometryTest {
                 val numHit = KeyboardStackGeometry.numberKeyIndexAtDp(x, m, 10)
                 assertTrue("Dead horizontal gap in numbers at x=$x on ${widthDp}x${heightDp}", numHit in 0..9)
 
-                val row4Hit = KeyboardStackGeometry.letterKeyIndexAtDp(x, 4, layout.rows[0], m, 10)
+                val row4Hit = KeyboardStackGeometry.letterKeyIndexAtDp(x, 4, layout.rows[0], m)
                 assertTrue("Dead horizontal gap in row 4 at x=$x on ${widthDp}x${heightDp}", row4Hit in layout.rows[0].indices)
 
-                val row6Hit = KeyboardStackGeometry.letterKeyIndexAtDp(x, 6, layout.rows[2], m, 10)
+                val row6Hit = KeyboardStackGeometry.letterKeyIndexAtDp(x, 6, layout.rows[2], m)
                 assertTrue("Invalid row 6 hit $row6Hit at x=$x on ${widthDp}x${heightDp}", row6Hit in -1..layout.rows[2].size)
 
                 val bottomHit = KeyboardStackGeometry.bottomRowIndexAtDp(x, bottomWeights, m)
@@ -170,9 +235,9 @@ class KeyboardStackGeometryTest {
     @Test
     fun enterKeyIsWiderThanBeforeWhileSpaceStaysDominant() {
         assertEquals(1.9f, bottomRowWeights[6], 0.001f)
-        assertEquals(4.0f, bottomRowWeights[3], 0.001f)
+        assertEquals(4.5f, bottomRowWeights[3], 0.001f)
         assertTrue("Space must remain the widest key", bottomRowWeights[3] > bottomRowWeights[6])
-        assertEquals(12.2f, bottomRowWeights.sum(), 0.001f)
+        assertEquals(12.5f, bottomRowWeights.sum(), 0.001f)
     }
 
     @Test
@@ -191,7 +256,6 @@ class KeyboardStackGeometryTest {
     fun edgeKeysShareOneBalancedWidth() {
         // Owner request: "#", Enter, and both cursor arrows render at the same width.
         val m = KeyboardStackGeometry.measure(411.0, 866.0, KeyboardPreset.COMFORT, tokens)
-        assertEquals(bottomRowWeights[0], bottomRowWeights[6], 0.001f)
         val arrowWidth = KeyboardStackGeometry.edgeKeyWidthDp(m)
         val bottomUnit = KeyboardStackGeometry.bottomRowUnitWidthDp(m)
         assertEquals(bottomRowWeights[6] * bottomUnit, arrowWidth, 0.0001)
@@ -210,6 +274,14 @@ class KeyboardStackGeometryTest {
         val result = KeyboardStackGeometry.measure(widthDp = 360.0, heightDp = 0.0, preset = KeyboardPreset.COMFORT, tokens = tokens)
 
         assertEquals(31.8, result.letterKeyWidthDp, 0.5)
+    }
+
+    @Test
+    fun paperKeyCornerRadiusUsesTheSharedSixteenPercentTokenAndCapsAtHalfWidth() {
+        val ratio = ThemeTokens.paper().shape.keyRadiusHeightRatio
+        assertEquals(0.16, ratio, 0.0001)
+        assertEquals(7.04, KeyboardStackGeometry.keyCornerRadiusPx(13.0, 44.0, 30.0, ratio), 0.0001)
+        assertEquals(2.0, KeyboardStackGeometry.keyCornerRadiusPx(13.0, 44.0, 4.0, ratio), 0.0001)
     }
 
     @Test
@@ -286,25 +358,23 @@ class KeyboardStackGeometryTest {
         // zone must always report keys.size so dispatchLetter deletes instead.
         val m = KeyboardStackGeometry.measure(411.0, 914.0, KeyboardPreset.COMFORT, tokens)
         val keys = layout.rows[2]
-        val unitWidth = KeyboardStackGeometry.shiftLetterUnitWidthDp(m, 10)
-        val gap = m.keySpacingDp
-        val deleteLeft = m.contentStartDp + 8.5 * unitWidth + (keys.size + 1) * gap
-        val deleteRight = deleteLeft + 1.5 * unitWidth
+        val deleteLeft = KeyboardStackGeometry.backspaceLeftDp(keys, m)
+        val deleteRight = deleteLeft + KeyboardStackGeometry.backspaceKeyWidthDp(keys, m)
         val step = (deleteRight - deleteLeft) / 8.0
         var x = deleteLeft + 0.2
         while (x < deleteRight - 0.2) {
             assertEquals(
                 "x=$x in delete zone must hit Delete",
                 keys.size,
-                KeyboardStackGeometry.letterKeyIndexAtDp(x, 6, keys, m, 10)
+                KeyboardStackGeometry.letterKeyIndexAtDp(x, 6, keys, m)
             )
             x += step
         }
         // And the Shift zone must still report -1 (Shift), never a letter.
-        val shiftMid = m.contentStartDp + 0.75 * unitWidth
+        val shiftMid = m.contentStartDp + KeyboardStackGeometry.shiftKeyWidthDp(keys, m) / 2.0
         assertEquals(
             -1,
-            KeyboardStackGeometry.letterKeyIndexAtDp(shiftMid, 6, keys, m, 10)
+            KeyboardStackGeometry.letterKeyIndexAtDp(shiftMid, 6, keys, m)
         )
     }
 }
