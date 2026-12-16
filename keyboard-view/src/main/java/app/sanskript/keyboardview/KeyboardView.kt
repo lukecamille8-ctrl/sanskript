@@ -514,9 +514,15 @@ object KeyboardStackGeometry {
     fun shouldDispatchInputOnUp(
         touchDownRow: Int,
         longPressTriggered: Boolean,
-        imePickerTriggered: Boolean
+        imePickerTriggered: Boolean,
+        movedBeyondTouchSlop: Boolean = false
     ): Boolean = !imePickerTriggered && !longPressTriggered && touchDownRow >= 0 &&
-        touchDownRow != ARROW_ROW_INDEX
+        touchDownRow != ARROW_ROW_INDEX && !movedBeyondTouchSlop
+
+    fun shouldSelectSuggestionOnUp(
+        isDragging: Boolean,
+        movedBeyondTouchSlop: Boolean
+    ): Boolean = !isDragging && !movedBeyondTouchSlop
 }
 
 internal enum class BottomRowLongPressAction {
@@ -599,6 +605,7 @@ class KeyboardView(
     private var enterMenuSelectedIndex = -1
     private var enterMenuShowAnimationStartMs = 0L
     private var enterSwipeConsumed = false
+    private val pendingEnterSwipe = PendingEnterSwipe()
 
     fun setSuggestions(suggestions: List<String>) {
         currentSuggestions = suggestions
@@ -665,12 +672,21 @@ class KeyboardView(
         }
     }
     private val touchHandler = Handler(Looper.getMainLooper())
+    private val gestureArbiter = GestureArbiter(
+        holdDelayMs = ViewConfiguration.getLongPressTimeout().toLong()
+    )
+    private val independentTapTracker = IndependentTapTracker()
+    private var primaryPointerId = -1
+    private var primaryPointerLifted = false
     private var pressedBottomKeyIndex = -1
     private var pressedNumberIndex = -1
     private var imePickerLongPressTriggered = false
     private val imePickerLongPress = Runnable {
         val action = resolveBottomRowLongPressAction(pressedBottomKeyIndex, isLongPress = true)
-        if (touchDownRow == 7 && action == BottomRowLongPressAction.SHOW_IME_PICKER) {
+        if (touchDownRow == 7 && action == BottomRowLongPressAction.SHOW_IME_PICKER &&
+            gestureArbiter.onHold()
+        ) {
+            independentTapTracker.cancelAll()
             imePickerLongPressTriggered = true
             onShowImePicker()
         }
@@ -761,13 +777,16 @@ class KeyboardView(
     private var pressedZone: Int = Int.MIN_VALUE
 
     private val keyLongPressRunnable = Runnable {
-        if (touchDownRow < 0) return@Runnable
+        if (touchDownRow < 0 || gestureArbiter.movedBeyondSlop) return@Runnable
 
         // Enter long-press opens the contextual action menu (owner brief §4.5, G07):
         // a vertical glide-select list of only the actions valid for this editor.
         if (touchDownRow == 7 && pressedBottomKeyIndex == 6) {
             val items = EnterMenuBuilder.build(enterAction)
             if (items.isEmpty()) return@Runnable
+            if (!gestureArbiter.onHold()) return@Runnable
+            gestureArbiter.onPopupOpened()
+            independentTapTracker.cancelAll()
             longPressTriggered = true
             performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             enterMenuItems = items
@@ -796,6 +815,9 @@ class KeyboardView(
         val alternatives = (layoutAlternatives + registryAlternatives).distinct()
 
         if (alternatives.isNotEmpty()) {
+            if (!gestureArbiter.onHold()) return@Runnable
+            gestureArbiter.onPopupOpened()
+            independentTapTracker.cancelAll()
             longPressTriggered = true
             performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             // No option is pre-selected: releasing without sliding cancels predictably.
@@ -810,7 +832,8 @@ class KeyboardView(
     }
 
     fun setLongPressTimeout(timeoutMs: Long) {
-        longPressTimeoutMs = timeoutMs
+        longPressTimeoutMs = timeoutMs.coerceAtLeast(0L)
+        gestureArbiter.setHoldDelayMs(longPressTimeoutMs)
     }
 
     fun isPopupShowing(): Boolean = popupManager.isShowing
@@ -1315,6 +1338,9 @@ class KeyboardView(
         touchHandler.removeCallbacks(imePickerLongPress)
         touchHandler.removeCallbacks(keyLongPressRunnable)
         touchHandler.removeCallbacks(arrowRepeatRunnable)
+        gestureArbiter.onCancel()
+        independentTapTracker.cancelAll()
+        pendingEnterSwipe.cancel()
         dismissPopup()
         super.onDetachedFromWindow()
     }
@@ -1326,12 +1352,17 @@ class KeyboardView(
                     calculatorTouchDown(event)
                     return true
                 }
+                primaryPointerId = event.getPointerId(event.actionIndex)
+                primaryPointerLifted = false
+                independentTapTracker.cancelAll()
                 touchDownX = event.x
                 touchDownY = event.y
                 touchDownRow = rowAtY(event.y)
+                gestureArbiter.onDown(event.x / density, event.y / density, event.eventTime)
                 longPressTriggered = false
                 pressedKeyId = null
                 enterSwipeConsumed = false
+                pendingEnterSwipe.cancel()
 
                 pressedBottomKeyIndex = if (touchDownRow == 7) bottomRowIndexAt(event.x) else -1
                 pressedNumberIndex = if (touchDownRow == 3) {
@@ -1425,7 +1456,28 @@ class KeyboardView(
                     ) {
                         touchHandler.postDelayed(
                             imePickerLongPress,
-                            ViewConfiguration.getLongPressTimeout().toLong()
+                            longPressTimeoutMs
+                        )
+                    }
+                }
+                return true
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                if (!calculatorOpen && event.pointerCount == 2 && touchDownRow >= 0 &&
+                    !popupManager.isShowing && !enterMenuShowing
+                ) {
+                    val pointerIndex = event.actionIndex
+                    val pointerId = event.getPointerId(pointerIndex)
+                    val x = event.getX(pointerIndex)
+                    val y = event.getY(pointerIndex)
+                    val row = rowAtY(y)
+                    if (row in 3..7) {
+                        independentTapTracker.onDown(
+                            pointerId = pointerId,
+                            x = x / density,
+                            y = y / density,
+                            row = row,
+                            timestampMs = event.eventTime
                         )
                     }
                 }
@@ -1436,6 +1488,8 @@ class KeyboardView(
                     calculatorTouchMove(event)
                     return true
                 }
+                updateIndependentPointerMovement(event)
+                if (primaryPointerLifted) return true
                 if (touchDownRow == 2) {
                     val deltaX = event.x - suggestionTouchDownX
                     if (abs(deltaX) > 4f * density) {
@@ -1454,6 +1508,13 @@ class KeyboardView(
                 }
 
                 val dist = hypot(event.x - touchDownX, event.y - touchDownY)
+                gestureArbiter.onMove(event.x / density, event.y / density, event.eventTime)
+
+                if (gestureArbiter.movedBeyondSlop) {
+                    touchHandler.removeCallbacks(keyLongPressRunnable)
+                    touchHandler.removeCallbacks(imePickerLongPress)
+                    touchHandler.removeCallbacks(deleteRepeat)
+                }
 
                 if (touchDownRow == KeyboardStackGeometry.ARROW_ROW_INDEX) {
                     val newDir = arrowRowIndexAt(event.x)
@@ -1473,9 +1534,8 @@ class KeyboardView(
                 }
 
                 // Enter swipe (docs/01 §4.5): up = newline, down = done/hide, 48dp.
-                // Fires before the generic cancel-threshold check so a completed swipe
-                // is not merely canceled; the swipe consumes the gesture so the UP
-                // tap cannot double-fire the action.
+                // The swipe owns the gesture at threshold, but its action waits for UP so
+                // ACTION_CANCEL can discard it without changing host text or hiding IME.
                 if (touchDownRow == 7 && pressedBottomKeyIndex == 6 && !enterSwipeConsumed) {
                     val swipe = EnterSwipeResolver.resolve(
                         event.y - touchDownY,
@@ -1484,13 +1544,7 @@ class KeyboardView(
                     if (swipe != null) {
                         touchHandler.removeCallbacks(keyLongPressRunnable)
                         enterSwipeConsumed = true
-                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        when (swipe) {
-                            EnterSwipe.NEWLINE -> inputTarget.performEnter(
-                                app.sanskript.ime.EnterAction.NEWLINE
-                            )
-                            EnterSwipe.HIDE -> onDismissKeyboard()
-                        }
+                        pendingEnterSwipe.capture(swipe)
                         invalidate()
                         return true
                     }
@@ -1499,11 +1553,8 @@ class KeyboardView(
                 if (popupManager.isShowing) {
                     updatePopupSelection(event.x, event.y)
                 } else {
-                    val cancelThresholdPx = 48f * density
-                    if (dist > cancelThresholdPx) {
-                        touchHandler.removeCallbacks(keyLongPressRunnable)
-                        touchHandler.removeCallbacks(imePickerLongPress)
-                        touchHandler.removeCallbacks(deleteRepeat)
+                    val repeatCancelThresholdPx = 48f * density
+                    if (dist > repeatCancelThresholdPx) {
                         touchHandler.removeCallbacks(arrowRepeatRunnable)
                     }
                 }
@@ -1514,73 +1565,52 @@ class KeyboardView(
                     calculatorTouchUp(event)
                     return true
                 }
-                touchHandler.removeCallbacks(keyLongPressRunnable)
-                touchHandler.removeCallbacks(imePickerLongPress)
-                touchHandler.removeCallbacks(deleteRepeat)
-                touchHandler.removeCallbacks(arrowRepeatRunnable)
-                pressedArrowDirection = -1
-
-                if (touchDownRow == 2) {
-                    if (!isDraggingSuggestions) {
-                        val startX = (measurement.contentStartDp * density).toFloat()
-                        val chipWidthPx = SUGGESTION_CHIP_WIDTH_DP * density
-                        val chipGapPx = SUGGESTION_CHIP_GAP_DP * density
-                        val clickedX = event.x - startX + suggestionScrollX
-                        val index = (clickedX / (chipWidthPx + chipGapPx)).toInt()
-                        val suggestion = currentSuggestions.getOrNull(index)
-                        if (!suggestion.isNullOrEmpty()) {
-                            inputTarget.sendText("$suggestion ")
-                            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        }
-                    }
-                    isDraggingSuggestions = false
-                    touchDownRow = -1
-                    invalidate()
-                    return true
-                }
-
-                if (popupManager.isShowing) {
-                    val selected = popupManager.selectCurrentOption()
-                    popupManager.dismiss()
-                    longPressTriggered = false
-                    if (selected != null) {
-                        inputTarget.sendText(selected)
-                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    }
-                    touchDownRow = -1
-                    pressedBottomKeyIndex = -1
-                    pressedKeyId = null
-                    invalidate()
-                    return true
-                }
-
-                if (enterMenuShowing) {
-                    // Slide-select release: a highlighted item executes once; a release
-                    // without a selection (finger still on the key or in the dead zone)
-                    // cancels — never an accidental submission.
-                    commitEnterMenuSelection()
-                    touchDownRow = -1
-                    pressedBottomKeyIndex = -1
-                    pressedKeyId = null
-                    invalidate()
-                    return true
-                }
-
-                // Arrow row already fired its move on ACTION_DOWN (with repeat while held);
-                // re-dispatching here would move the cursor twice per tap (regression: "1ab").
-                if (!enterSwipeConsumed &&
-                    KeyboardStackGeometry.shouldDispatchInputOnUp(
-                        touchDownRow = touchDownRow,
-                        longPressTriggered = longPressTriggered,
-                        imePickerTriggered = imePickerLongPressTriggered
+                val actionIndex = event.actionIndex
+                val pointerId = event.getPointerId(actionIndex)
+                if (pointerId == primaryPointerId) {
+                    finishPrimaryTouch(
+                        x = event.getX(actionIndex),
+                        y = event.getY(actionIndex),
+                        timestampMs = event.eventTime
                     )
-                ) {
-                    dispatchInputAt(touchDownX, event.y, overrideRow = touchDownRow)
-                    performClick()
+                    primaryPointerId = -1
+                    primaryPointerLifted = false
+                } else {
+                    dispatchIndependentPointerTap(
+                        independentTapTracker.onUp(
+                        pointerId = event.getPointerId(actionIndex),
+                        x = event.getX(actionIndex) / density,
+                        y = event.getY(actionIndex) / density,
+                            timestampMs = event.eventTime,
+                            holdDelayMs = longPressTimeoutMs
+                    )
+                    )
                 }
-                touchDownRow = -1
-                pressedBottomKeyIndex = -1
-                pressedKeyId = null
+                return true
+            }
+            MotionEvent.ACTION_POINTER_UP -> {
+                if (calculatorOpen) return true
+                val pointerIndex = event.actionIndex
+                val pointerId = event.getPointerId(pointerIndex)
+                if (pointerId == primaryPointerId) {
+                    finishPrimaryTouch(
+                        x = event.getX(pointerIndex),
+                        y = event.getY(pointerIndex),
+                        timestampMs = event.eventTime
+                    )
+                    primaryPointerLifted = true
+                    primaryPointerId = -1
+                } else {
+                    dispatchIndependentPointerTap(
+                        independentTapTracker.onUp(
+                            pointerId = pointerId,
+                            x = event.getX(pointerIndex) / density,
+                            y = event.getY(pointerIndex) / density,
+                            timestampMs = event.eventTime,
+                            holdDelayMs = longPressTimeoutMs
+                        )
+                    )
+                }
                 return true
             }
             MotionEvent.ACTION_CANCEL -> {
@@ -1589,6 +1619,8 @@ class KeyboardView(
                     invalidate()
                     return true
                 }
+                gestureArbiter.onCancel()
+                independentTapTracker.cancelAll()
                 touchHandler.removeCallbacks(keyLongPressRunnable)
                 touchHandler.removeCallbacks(imePickerLongPress)
                 touchHandler.removeCallbacks(deleteRepeat)
@@ -1601,10 +1633,132 @@ class KeyboardView(
                 pressedKeyId = null
                 imePickerLongPressTriggered = false
                 longPressTriggered = false
+                pendingEnterSwipe.cancel()
+                primaryPointerId = -1
+                primaryPointerLifted = false
                 return true
             }
         }
         return true
+    }
+
+    private fun updateIndependentPointerMovement(event: MotionEvent) {
+        for (index in 0 until event.pointerCount) {
+            independentTapTracker.onMove(
+                pointerId = event.getPointerId(index),
+                x = event.getX(index) / density,
+                y = event.getY(index) / density
+            )
+        }
+    }
+
+    private fun finishPrimaryTouch(x: Float, y: Float, timestampMs: Long) {
+        val resolvedGesture = gestureArbiter.onUp(x / density, y / density, timestampMs)
+        val movedBeyondTouchSlop = gestureArbiter.movedBeyondSlop
+        val holdResolved = resolvedGesture == GestureState.HOLD ||
+            resolvedGesture == GestureState.POPUP_SELECT
+        touchHandler.removeCallbacks(keyLongPressRunnable)
+        touchHandler.removeCallbacks(imePickerLongPress)
+        touchHandler.removeCallbacks(deleteRepeat)
+        touchHandler.removeCallbacks(arrowRepeatRunnable)
+        pressedArrowDirection = -1
+
+        val enterSwipe = pendingEnterSwipe.consume()
+        if (enterSwipe != null) {
+            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            when (enterSwipe) {
+                EnterSwipe.NEWLINE -> inputTarget.performEnter(app.sanskript.ime.EnterAction.NEWLINE)
+                EnterSwipe.HIDE -> onDismissKeyboard()
+            }
+            touchDownRow = -1
+            pressedBottomKeyIndex = -1
+            pressedKeyId = null
+            invalidate()
+            return
+        }
+
+        if (touchDownRow == 2) {
+            if (KeyboardStackGeometry.shouldSelectSuggestionOnUp(
+                    isDragging = isDraggingSuggestions,
+                    movedBeyondTouchSlop = movedBeyondTouchSlop
+                )
+            ) {
+                val startX = (measurement.contentStartDp * density).toFloat()
+                val chipWidthPx = SUGGESTION_CHIP_WIDTH_DP * density
+                val chipGapPx = SUGGESTION_CHIP_GAP_DP * density
+                val clickedX = x - startX + suggestionScrollX
+                val index = (clickedX / (chipWidthPx + chipGapPx)).toInt()
+                val suggestion = currentSuggestions.getOrNull(index)
+                if (!suggestion.isNullOrEmpty()) {
+                    inputTarget.sendText("$suggestion ")
+                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                }
+            }
+            isDraggingSuggestions = false
+            touchDownRow = -1
+            invalidate()
+            return
+        }
+
+        if (popupManager.isShowing) {
+            val selected = popupManager.selectCurrentOption()
+            if (selected != null) {
+                inputTarget.sendText(selected)
+                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            }
+            longPressTriggered = false
+            touchDownRow = -1
+            pressedBottomKeyIndex = -1
+            pressedKeyId = null
+            invalidate()
+            return
+        }
+
+        if (enterMenuShowing) {
+            // Slide-select release commits a highlighted action; releasing on the key or dead zone cancels.
+            commitEnterMenuSelection()
+            touchDownRow = -1
+            pressedBottomKeyIndex = -1
+            pressedKeyId = null
+            invalidate()
+            return
+        }
+
+        // Arrow row fired on down and repeats while held, so it must never dispatch again on release.
+        if (!enterSwipeConsumed &&
+            KeyboardStackGeometry.shouldDispatchInputOnUp(
+                touchDownRow = touchDownRow,
+                longPressTriggered = longPressTriggered || holdResolved,
+                imePickerTriggered = imePickerLongPressTriggered,
+                movedBeyondTouchSlop = movedBeyondTouchSlop
+            )
+        ) {
+            dispatchInputAt(touchDownX, y, overrideRow = touchDownRow)
+            performClick()
+        }
+        touchDownRow = -1
+        pressedBottomKeyIndex = -1
+        pressedKeyId = null
+    }
+
+    private fun dispatchIndependentPointerTap(tap: IndependentPointerTap?) {
+        if (tap == null || tap.row !in 3..7 || popupManager.isShowing || enterMenuShowing) return
+
+        val xPx = tap.downX * density
+        val yPx = tap.downY * density
+        val priorHitIndex = pressedHitIndex
+        if (tap.row in 4..6) {
+            val rowKeys = layout.rows[tap.row - 4]
+            pressedHitIndex = KeyboardStackGeometry.letterKeyIndexAtDp(
+                xDp = tap.downX.toDouble(),
+                row = tap.row,
+                keys = rowKeys,
+                measurement = measurement
+            )
+        }
+        dispatchInputAt(xPx, yPx, overrideRow = tap.row)
+        pressedHitIndex = priorHitIndex
+        performClick()
     }
 
     override fun performClick(): Boolean {
