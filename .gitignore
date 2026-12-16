@@ -36,3 +36,5 @@ reports/
 STOP
 HUMAN_BLOCKERS.md
 tools/autopilot.json
+# Unicode import download cache (reproducible via fetch_sources.py)
+tools/unicode_import/cache/

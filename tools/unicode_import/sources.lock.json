@@ -1,0 +1,73 @@
+{
+  "cldr_version": "49",
+  "emoji_version": "18.0",
+  "retrieval_date": "2026-12-16",
+  "sources": {
+    "cldr-49/cldr-common-49.zip": {
+      "bytes": 37372589,
+      "sha256": "78403d8d6fb1fed6e208bf9001bf5be00bb5abfd9f8110dae062bf49309d6a89",
+      "url": "https://unicode.org/Public/cldr/49/cldr-common-49.zip"
+    },
+    "cldr-49/common/annotations/en.xml": {
+      "bytes": 296588,
+      "sha256": "14d0e9bb5003c085250df4ac7bd7ba1e26d92e74174d7a3a2f42dc16e07fb155",
+      "url": "https://unicode.org/Public/cldr/49/cldr-common-49.zip!common/annotations/en.xml"
+    },
+    "cldr-49/common/annotationsDerived/en.xml": {
+      "bytes": 550107,
+      "sha256": "45ad38fe25451712e06e53d8d416a2fadac60526be466788939f58e2711c5a44",
+      "url": "https://unicode.org/Public/cldr/49/cldr-common-49.zip!common/annotationsDerived/en.xml"
+    },
+    "emoji-18.0/emoji-sequences.txt": {
+      "bytes": 197000,
+      "sha256": "1823dce71f3dd9cb0ad1976797baee4ffbdc1909756f43af8ce4c57f732843a4",
+      "url": "https://www.unicode.org/Public/18.0.0/emoji/emoji-sequences.txt"
+    },
+    "emoji-18.0/emoji-test.txt": {
+      "bytes": 671655,
+      "sha256": "8f3735cda1f92a779d78af67cf86066bb1f07143dc22f2ac29394d9bc57ab21a",
+      "url": "https://www.unicode.org/Public/18.0.0/emoji/emoji-test.txt"
+    },
+    "emoji-18.0/emoji-zwj-sequences.txt": {
+      "bytes": 277215,
+      "sha256": "f61b5213bdf85a57741a9f903cb38d0f39a3d13be6ff4aca3b39857e859a9191",
+      "url": "https://www.unicode.org/Public/18.0.0/emoji/emoji-zwj-sequences.txt"
+    },
+    "ucd-18.0.0/Blocks.txt": {
+      "bytes": 11906,
+      "sha256": "a58f8d322f3c5e254f9f97b1cbf76a454a7e02de6ac35619a5e4f27aaabfd553",
+      "url": "https://www.unicode.org/Public/18.0.0/ucd/Blocks.txt"
+    },
+    "ucd-18.0.0/DerivedAge.txt": {
+      "bytes": 142568,
+      "sha256": "58b04334e3a31f9612694bbc3f6bff4a302b7d424565bca9c47e30aa74f8dbac",
+      "url": "https://www.unicode.org/Public/18.0.0/ucd/DerivedAge.txt"
+    },
+    "ucd-18.0.0/EastAsianWidth.txt": {
+      "bytes": 204705,
+      "sha256": "a0cf29eacd00cfcaec4381c6b7c281685f18dbb4e7ff82b4076ccb342ca839aa",
+      "url": "https://www.unicode.org/Public/18.0.0/ucd/EastAsianWidth.txt"
+    },
+    "ucd-18.0.0/NameAliases.txt": {
+      "bytes": 16714,
+      "sha256": "3d5cf5e468901b080cd99adf2230061b748083705fe633db43ac8b73ec7a13da",
+      "url": "https://www.unicode.org/Public/18.0.0/ucd/NameAliases.txt"
+    },
+    "ucd-18.0.0/Scripts.txt": {
+      "bytes": 196089,
+      "sha256": "0071fd81b6aeae25f6e8bce8efec3066a6476a91b49bdb2f52dc76e817862a6a",
+      "url": "https://www.unicode.org/Public/18.0.0/ucd/Scripts.txt"
+    },
+    "ucd-18.0.0/UnicodeData.txt": {
+      "bytes": 2243593,
+      "sha256": "0736451de439ae7baf1425136617da495e09ee5afbe6e394374db7009ea08950",
+      "url": "https://www.unicode.org/Public/18.0.0/ucd/UnicodeData.txt"
+    },
+    "ucd-18.0.0/emoji-data.txt": {
+      "bytes": 108719,
+      "sha256": "80d00f8e616a0ef27fd6b8de3b758c06383b5d917e2977709578e68baf733bf1",
+      "url": "https://www.unicode.org/Public/18.0.0/ucd/emoji/emoji-data.txt"
+    }
+  },
+  "unicode_version": "18.0.0"
+}

@@ -1,0 +1,63 @@
+{
+  "generated_at": "2026-12-16T10:01:33+00:00",
+  "emoji_version": "18.0",
+  "unicode_version": "18.0.0",
+  "source": {
+    "files": [
+      "emoji-18.0/emoji-test.txt",
+      "ucd-18.0.0/emoji-data.txt",
+      "emoji-18.0/emoji-sequences.txt",
+      "emoji-18.0/emoji-zwj-sequences.txt",
+      "cldr-49/common/annotations/en.xml",
+      "cldr-49/common/annotationsDerived/en.xml"
+    ],
+    "cldr_locales": 1
+  },
+  "totals": {
+    "emoji_test_entries": 5244,
+    "shipped": 5244,
+    "with_cldr_tts_name": 5244,
+    "missing_annotations": 0,
+    "with_keywords": 0
+  },
+  "counts_by_status": {
+    "component": 9,
+    "fully-qualified": 3963,
+    "minimally-qualified": 1029,
+    "unqualified": 243
+  },
+  "counts_by_group": {
+    "Activities": 96,
+    "Animals & Nature": 168,
+    "Component": 9,
+    "Flags": 276,
+    "Food & Drink": 134,
+    "Objects": 318,
+    "People & Body": 3480,
+    "Smileys & Emotion": 188,
+    "Symbols": 305,
+    "Travel & Places": 270
+  },
+  "groups_order": [
+    "Smileys & Emotion",
+    "People & Body",
+    "Component",
+    "Animals & Nature",
+    "Food & Drink",
+    "Travel & Places",
+    "Activities",
+    "Objects",
+    "Symbols",
+    "Flags"
+  ],
+  "rgi_sequence_cps_total": 5244,
+  "database": {
+    "path": "symbols/src/main/assets/library/characters.db",
+    "bytes": 41545728
+  },
+  "known_gaps": [
+    "Skin-tone variant picker UI is SY04 follow-up (data via Emoji_Modifier_Base is present in emoji_props).",
+    "Non-RGI (extended) emoji are deliberately not shipped; insertion uses only official RGI entries.",
+    "emoji-variation-sequences.txt not yet imported (presentation selectors are a later slice)."
+  ]
+}

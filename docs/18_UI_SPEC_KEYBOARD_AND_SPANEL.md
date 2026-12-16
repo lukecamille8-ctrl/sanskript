@@ -127,7 +127,7 @@ Full-width sheet in S-Panel: top **command search field** (48dp, `search`, place
 | **Dialer** | number display · 3×4 pad (T9 letters) · contact search · favorites chips · call `call` FAB (48dp, accent) | | permission rationale · USSD tab |
 | **Drawing** | canvas (rounded, theme bg) · tool rail (pen/marker/eraser/color/width) · undo/redo · mode toggle `Handwrite · Sketch · Equation` · candidate strip | insert text / send image | model download state |
 | **Markdown** | header [✕ | Markdown | ⇩ Insert] · buffer · preview · layout toggle (buffer/split/preview) | per MD spec | draft restored chip |
-| **Symbol Hub** (full-screen over keys) | search bar · top tabs `⭐ 🕐 🔍` · grid (44dp cells) · bottom category tabs with icons `mood` `face` `functions` `attach_money` `format_quote` `star` · `keyboard` return | long-press variants/favorite | |
+| **Universal Library** (CR-0011/ADR-0010: replaces "Symbol Hub full-screen over keys"; opens inside the IME at the keyboard rows, stable outer height, host composer never moves) | header [✕ | two-tab switcher `Characters & Symbols ⇄ Visuals & Expressions`] · search bar · top tabs `⭐ 🕐 🔍` · category chip rail · virtualized grid (44dp cells, density modes later) · `keyboard` return | long-press variants/favorite (in-panel detail; overlay ownership per ADR-0008) | entry: R8 index 0 → Characters tab, index 2 → Visuals tab |
 | **OCR/QR** | live camera (rounded 16) · crop box handles · shutter · result sheet | Insert, Copy, Translate | permission rationale |
 | **Snippets/Notes/Library/Tasks** | search · list rows 64dp · FAB `add` | | empty states |
 | **Voice overlay** | waveform (24 bars) · partial text · timer · pause/stop/cancel icons 56dp | | on-device/online label |

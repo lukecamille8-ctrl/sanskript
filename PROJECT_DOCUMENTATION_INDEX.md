@@ -3,8 +3,8 @@
 This index inventories all Markdown documentation files in the Sanskript™ project in compliance with Gate 0 review protocols.
 
 ## Inventory Summary
-- **Total Markdown Documents Discovered**: 58
-- **Total Documents Successfully Reviewed**: 58
+- **Total Markdown Documents Discovered**: 71
+- **Total Documents Successfully Reviewed**: 66 (66 pre-CR-0011; the 5 CR-0011 deliverables were authored this cycle and are indexed below)
 - **Inaccessible / Excluded**: 0 (Git internals excluded)
 
 ---
@@ -24,6 +24,12 @@ This index inventories all Markdown documentation files in the Sanskript™ proj
 | `HANDOFF.md` | Session handoff status | State tracking between sessions |
 | `HUMAN_BLOCKERS.md` | Human action queue | Console clicks, API keys, and device actions |
 | `ICON_SYSTEM_STANDARD.md` | Shared icon system standard | Glyph family, optical sizing, and icon accessibility contract |
+| `KEYBOARD_OS_DUAL_LIBRARY_MASTER_SPEC.md` | Dual Universal Library Master Specification (Rev 5) | Authoritative root spec for Characters & Symbols and Visuals & Expressions |
+| `CHARACTER_DATA_SOURCES.md` | Library data provenance (CR-0011 §15 deliverable) | Pinned Unicode/CLDR versions, SHA-256 checksums, pipeline and license notices |
+| `VISUAL_MEDIA_SOURCES_AND_RIGHTS.md` | Visuals & Expressions providers and rights (CR-0011 §15) | What ships now; gating rules any future sticker/GIF provider must pass |
+| `LIBRARY_DATA_SCHEMA.md` | Library data models and ID strategy (CR-0011 §15) | characters.db schema, stable-ID contract, user store format |
+| `LIBRARY_TEST_PLAN.md` | Library test plan (CR-0011 §15) | Data completeness, insertion, search, accessibility, provider tests with execution status |
+| `KEYBOARD_OS_MASTER_FEATURE_CHECKLIST.md` | Dual-library feature checklist (CR-0011 §15) | Missing/partial/implemented/tested accuracy view over the master spec |
 | `PROGRESS.md` | Stage and stage-gate tracking ledger | Single status ledger for release readiness |
 | `PROJECT_DOCUMENTATION_INDEX.md` | Recursive Markdown inventory | Documentation review scope and completeness |
 | `PROJECT_REQUIREMENTS_REGISTER.md` | Owner requirements register | Cross-document traceability |
@@ -62,11 +68,19 @@ This index inventories all Markdown documentation files in the Sanskript™ proj
 | `docs/CHANGE_REQUESTS/CR-0004-keyboard-final-visual-balance.md` | Change request | Final keyboard geometry and layout correction |
 | `docs/CHANGE_REQUESTS/CR-0005-bimanual-calculator.md` | Change request | Bimanual calculator and first scientific surface |
 | `docs/CHANGE_REQUESTS/CR-0006-calculator-deferred-scope.md` | Change request | Extended math, finance, units, precision, and drawer pages |
+| `docs/CHANGE_REQUESTS/CR-0007-gesture-slop-arbitration.md` | Change request | Touch-slop and long-press arbitration |
+| `docs/CHANGE_REQUESTS/CR-0008-gesture-callback-cleanup.md` | Change request | Gesture callback cleanup on ACTION_CANCEL and detach |
+| `docs/CHANGE_REQUESTS/CR-0009-overlay-pointer-ownership.md` | Change request | Overlay pointer ownership latching |
+| `docs/CHANGE_REQUESTS/CR-0010-shift-enter-conflict.md` | Change request | Shift-aware Enter dispatch logic |
 | `docs/DECISIONS/ADR-0001-keyboard-paper-default.md` | Decision record | Paper default theme and keyboard choices |
 | `docs/DECISIONS/ADR-0002-enter-system-and-r3-strip.md` | Decision record | Contextual Enter and transparent suggestions |
 | `docs/DECISIONS/ADR-0003-keyboard-final-balance.md` | Decision record | Six-section Balanced layout and shared key grid |
 | `docs/DECISIONS/ADR-0004-bimanual-calculator.md` | Decision record | Two-hand calculator keypad and scientific access |
 | `docs/DECISIONS/ADR-0005-calculator-extended-math.md` | Decision record | Typed values and deterministic extended calculator |
+| `docs/DECISIONS/ADR-0006-gesture-slop-arbitration.md` | Decision record | Touch slop vs long-press gesture arbitration |
+| `docs/DECISIONS/ADR-0007-gesture-callback-cleanup.md` | Decision record | Cancel pending gesture callbacks on window detach |
+| `docs/DECISIONS/ADR-0008-overlay-pointer-ownership.md` | Decision record | Latch pointer ownership when overlays are active |
+| `docs/DECISIONS/ADR-0009-shift-enter-dispatch.md` | Decision record | Shift-aware Enter key action resolution |
 | `docs/KEYBOARD_LAB_REPORT.md` | Keyboard lab reports | Performance and latency benchmarks |
 | `docs/LICENSES.md` | License compliance | SBOM and license verification |
 | `sources/01_MASTER_SPEC_formerly_OmniType.md` | Original master specification | Foundational requirements reference |

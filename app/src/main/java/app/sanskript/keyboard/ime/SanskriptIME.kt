@@ -37,6 +37,11 @@ class SanskriptIME : InputMethodService() {
     private val backPressHierarchy by lazy {
         BackPressHierarchy(
             mapOf(
+                // CR-0011: the universal library panel closes (detail → search →
+                // panel) before the keyboard itself hides (docs/12 §9, K07).
+                ImeBackLayer.HUB_OR_MODE to {
+                    rendererKeyboardView?.handleLibraryBack() ?: false
+                },
                 ImeBackLayer.KEYBOARD to {
                     requestHideSelf(0)
                     true

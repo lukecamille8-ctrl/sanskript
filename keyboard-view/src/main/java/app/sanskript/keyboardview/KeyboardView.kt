@@ -28,6 +28,16 @@ import app.sanskript.keyboardview.calculator.CalcRect
 import app.sanskript.keyboardview.calculator.CalculatorGeometry
 import app.sanskript.keyboardview.calculator.CalculatorPressTarget
 import app.sanskript.keyboardview.calculator.CalculatorState
+import app.sanskript.keyboardview.library.LibraryPanelController
+import app.sanskript.keyboardview.library.LibraryPanelLayout
+import app.sanskript.keyboardview.library.LibraryPanelState
+import app.sanskript.symbols.LibraryDatabase
+import app.sanskript.symbols.LibraryItem
+import app.sanskript.symbols.LibraryRepository
+import app.sanskript.symbols.LibraryTab
+import app.sanskript.symbols.UserLibraryStore
+import java.io.File
+import java.util.concurrent.Executors
 import app.sanskript.keyboardview.longpress.NumberAlternatives
 import app.sanskript.keyboardview.longpress.NumberContext
 import app.sanskript.theme.ColorUtils
@@ -36,6 +46,7 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** Bottom-row key widths in key units: Symbol Library, comma, emoji, space, AI, period, Enter. */
@@ -758,6 +769,84 @@ class KeyboardView(
         private set
     var longPressTimeoutMs: Long = ViewConfiguration.getLongPressTimeout().toLong()
 
+    // --- Universal library panel (CR-0011/ADR-0010) --------------------------------
+    // The panel replaces the keyboard rows inside this view (calculator-panel
+    // pattern): outer IME height, insets, and the active InputTarget are untouched.
+    private val libraryExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "SanskriptLibraryLoader").apply { isDaemon = true }
+    }
+    private val libraryStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        UserLibraryStore(File(context.filesDir, "library")).also { store ->
+            libraryExecutor.execute { store.load() }
+        }
+    }
+    private val libraryRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        LibraryRepository(LibraryDatabase(context), libraryStore)
+    }
+    private val libraryController: LibraryPanelController =
+        LibraryPanelController(
+            repositoryProvider = { libraryRepository },
+            storeProvider = { libraryStore },
+            background = libraryExecutor,
+            mainHandler = touchHandler,
+            onStateChanged = { invalidate() },
+            onInsert = { payload -> inputTarget.sendText(payload) },
+            onCopy = { text -> copyToClipboard(text) },
+        )
+    private var libraryScrollPx = 0f
+    private var libraryChipScrollPx = 0f
+    private var libraryChipScrollStartX = 0f
+    private var libraryChipScrollStartPx = 0f
+    private var libraryChipDragging = false
+    private var libraryGridDragging = false
+    private var libraryScrollStartY = 0f
+    private var libraryScrollStartPx = 0f
+    private var libraryPressedCell: Pair<Int, Int>? = null
+    private var libraryPressedChipIndex = -1
+    private var libraryPressedSearchKey: LibraryPanelLayout.SearchKeyHit? = null
+    private var libraryLongPressTriggered = false
+    private var libraryHasGlyphCache = HashMap<Int, Boolean>()
+    private val libraryGridLongPress = Runnable {
+        val cell = libraryPressedCell ?: return@Runnable
+        if (libraryGridDragging || libraryLongPressTriggered) return@Runnable
+        libraryLongPressTriggered = true
+        val item = libraryController.state.results.getOrNull(cell.first * libraryColumns() + cell.second)
+        if (item != null) {
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            libraryController.openDetail(item)
+        }
+        libraryPressedCell = null
+        invalidate()
+    }
+
+    /** True while the UniversalLibraryPanel replaces the keyboard rows. */
+    fun isLibraryOpen(): Boolean = libraryController.state.open
+
+    /** Opens the shared panel on [tab] (bottom-row index 0 / 2 entry points). */
+    fun openLibraryPanel(tab: LibraryTab) {
+        if (calculatorOpen) closeCalculator()
+        libraryController.dispatch(LibraryPanelState.Action.Open(tab))
+    }
+
+    /** Closes the panel and returns to the ordinary keyboard rows. */
+    fun closeLibraryPanel() {
+        libraryController.dispatch(LibraryPanelState.Action.Close)
+    }
+
+    /**
+     * Back order (docs/12 §9, K07): detail sheet → search mode → panel;
+     * returns false when the panel is not open so the IME can hide the keyboard.
+     */
+    fun handleLibraryBack(): Boolean = libraryController.handleBack()
+
+    private fun libraryColumns(): Int =
+        LibraryPanelLayout.gridSpec(width / density).columns
+
+    private fun copyToClipboard(text: String) {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+        clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("character", text))
+    }
+
     private var touchDownX: Float = 0f
     private var touchDownY: Float = 0f
     private var longPressTriggered = false
@@ -929,6 +1018,10 @@ class KeyboardView(
         drawHandle(canvas)
         if (calculatorOpen) {
             drawCalculatorPanel(canvas)
+            return
+        }
+        if (libraryController.state.open) {
+            drawLibraryPanel(canvas)
             return
         }
         var visibleIndex = 0
@@ -1369,6 +1462,10 @@ class KeyboardView(
                     calculatorTouchDown(event)
                     return true
                 }
+                if (libraryController.state.open) {
+                    libraryTouchDown(event)
+                    return true
+                }
                 primaryPointerId = event.getPointerId(event.actionIndex)
                 primaryPointerLifted = false
                 independentTapTracker.cancelAll()
@@ -1480,6 +1577,11 @@ class KeyboardView(
                 return true
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
+                if (libraryController.state.open) {
+                    // Overlay ownership (ADR-0008): the panel owns the gesture;
+                    // secondary pointers are cancelled and ignored (docs/12 §9).
+                    return true
+                }
                 if (!calculatorOpen && event.pointerCount == 2 && touchDownRow >= 0 &&
                     !popupManager.isShowing && !enterMenuShowing &&
                     !independentTapTracker.ownsPointerSequence()
@@ -1504,6 +1606,10 @@ class KeyboardView(
             MotionEvent.ACTION_MOVE -> {
                 if (calculatorOpen) {
                     calculatorTouchMove(event)
+                    return true
+                }
+                if (libraryController.state.open) {
+                    libraryTouchMove(event)
                     return true
                 }
                 updateIndependentPointerMovement(event)
@@ -1583,6 +1689,10 @@ class KeyboardView(
                     calculatorTouchUp(event)
                     return true
                 }
+                if (libraryController.state.open) {
+                    libraryTouchUp(event)
+                    return true
+                }
                 val actionIndex = event.actionIndex
                 val pointerId = event.getPointerId(actionIndex)
                 if (pointerId == primaryPointerId) {
@@ -1608,6 +1718,11 @@ class KeyboardView(
             }
             MotionEvent.ACTION_POINTER_UP -> {
                 if (calculatorOpen) return true
+                if (libraryController.state.open) {
+                    // Overlay ownership (ADR-0008): while the panel owns the primary
+                    // gesture, secondary pointers are ignored until the sequence ends.
+                    return true
+                }
                 val pointerIndex = event.actionIndex
                 val pointerId = event.getPointerId(pointerIndex)
                 if (pointerId == primaryPointerId) {
@@ -1635,6 +1750,10 @@ class KeyboardView(
                 if (calculatorOpen) {
                     gestureCallbackCancellation.cancelPending()
                     calculatorTouchCancel()
+                    return true
+                }
+                if (libraryController.state.open) {
+                    libraryTouchCancel()
                     return true
                 }
                 gestureArbiter.onCancel()
@@ -1887,7 +2006,15 @@ class KeyboardView(
 
     private fun dispatchBottomRow(x: Float) {
         when (bottomRowIndexAt(x)) {
+            0 -> {
+                // CR-0011/ADR-0010: far-left Symbols key opens Characters & Symbols.
+                openLibraryPanel(LibraryTab.CHARACTERS)
+            }
             1 -> inputTarget.sendText(",")
+            2 -> {
+                // CR-0011/ADR-0010: smiley key opens Visuals & Expressions.
+                openLibraryPanel(LibraryTab.VISUALS)
+            }
             3 -> {
                 inputTarget.commitSpace()
                 if (shiftState.autoCapitalizeEnabled && inputTarget.shouldAutoCapitalize()) {
@@ -1905,18 +2032,8 @@ class KeyboardView(
                 // and Enter behaves normally (never double-fires); one-shot shift and
                 // caps lock turn the tap into Shift+Enter = plain newline (desktop
                 // convention), consuming the one-shot like a letter tap does.
-                when (shiftState.mode) {
-                    ShiftMode.COMMAND_MODE -> {
-                        shiftState.armCommandMode(false)
-                        inputTarget.performEnter(enterAction)
-                    }
-                    ShiftMode.ONE_SHOT -> {
-                        inputTarget.performEnter(app.sanskript.ime.EnterAction.NEWLINE)
-                        shiftState.handleLetterComposed()
-                    }
-                    ShiftMode.CAPS_LOCK ->
-                        inputTarget.performEnter(app.sanskript.ime.EnterAction.NEWLINE)
-                    ShiftMode.OFF -> inputTarget.performEnter(enterAction)
+                ShiftAwareEnterDispatcher.dispatch(shiftState, enterAction) { action ->
+                    inputTarget.performEnter(action)
                 }
                 if (shiftState.autoCapitalizeEnabled && inputTarget.shouldAutoCapitalize()) {
                     shiftState.triggerAutoCapitalize()
@@ -1950,6 +2067,664 @@ class KeyboardView(
             weights = bottomRowWeights,
             measurement = measurement
         )
+
+    // --- Universal library panel: draw + touch (CR-0011/ADR-0010) -----------------
+
+    private var cachedEmojiGroups: List<app.sanskript.symbols.LibraryCategory> = emptyList()
+    private var emojiGroupsRequested = false
+
+    private fun libraryChipLabels(): List<String> =
+        when (libraryController.state.activeTab) {
+            LibraryTab.CHARACTERS -> LibraryRepository.CHARACTER_CATEGORIES_LABELS
+            LibraryTab.VISUALS ->
+                (listOf("recent", "favorites") + cachedEmojiGroups.map { it.id })
+                    .map { id -> libraryChipLabel(id) }
+        }
+
+    private fun libraryChipIds(): List<String> =
+        when (libraryController.state.activeTab) {
+            LibraryTab.CHARACTERS -> LibraryRepository.CHARACTER_CATEGORIES_IDS
+            LibraryTab.VISUALS -> listOf("recent", "favorites") + cachedEmojiGroups.map { it.id }
+        }
+
+    private fun libraryChipLabel(id: String): String =
+        when (id) {
+            "recent" -> "Recent"
+            "favorites" -> "Favorites"
+            else -> cachedEmojiGroups.firstOrNull { it.id == id }?.label
+                ?: LibraryRepository.CHARACTER_CATEGORIES_LABELS.getOrNull(
+                    LibraryRepository.CHARACTER_CATEGORIES_IDS.indexOf(id)
+                )
+                ?: id
+        }
+
+    private fun ensureEmojiGroups() {
+        if (emojiGroupsRequested) return
+        emojiGroupsRequested = true
+        libraryExecutor.execute {
+            val groups = try {
+                libraryRepository.emojiGroups()
+            } catch (error: RuntimeException) {
+                emptyList()
+            }
+            touchHandler.post {
+                cachedEmojiGroups = groups
+                invalidate()
+            }
+        }
+    }
+
+    private fun libraryChipWidths(): List<Float> =
+        LibraryPanelLayout.chipWidths(libraryChipLabels()) { label ->
+            libraryChipTextPaint.measureText(label)
+        }
+
+    private fun drawLibraryPanel(canvas: Canvas) {
+        val state = libraryController.state
+        val widthDp = width / density
+        val heightDp = height / density
+        keyPaint.color = panelBgColor
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), keyPaint)
+        if (state.activeTab == LibraryTab.VISUALS) ensureEmojiGroups()
+        val regions = LibraryPanelLayout.regions(heightDp, state.searchMode)
+        drawLibraryHeader(canvas, widthDp)
+        if (LibraryPanelLayout.chipRailVisible(heightDp)) {
+            drawLibraryChips(canvas, widthDp, regions.chipTop)
+        }
+        drawLibraryGrid(canvas, widthDp, regions)
+        if (state.searchMode) {
+            drawLibrarySearchKeyboard(canvas, widthDp, heightDp, regions.searchKeyboardTop)
+        }
+        if (state.detail != null) {
+            drawLibraryDetail(canvas, widthDp, heightDp)
+        }
+    }
+
+    private fun drawLibraryHeader(canvas: Canvas, widthDp: Float) {
+        val state = libraryController.state
+        val headerHeightPx = LibraryPanelLayout.HEADER_HEIGHT * density
+        // Close control.
+        drawLibraryTile(
+            canvas,
+            leftPx = 0f,
+            topPx = 0f,
+            widthPx = LibraryPanelLayout.CLOSE_WIDTH * density,
+            heightPx = headerHeightPx,
+            fillColor = panelBgColor,
+            pressed = libraryPressedHeader is LibraryPanelLayout.HeaderHit.Close,
+        )
+        libraryGlyphTextPaint.textSize = LIBRARY_HEADER_GLYPH_SIZE * density
+        canvas.drawText(
+            "✕",
+            LibraryPanelLayout.CLOSE_WIDTH * density / 2f,
+            headerHeightPx / 2f - (libraryGlyphTextPaint.textSize / 4f),
+            libraryGlyphTextPaint,
+        )
+        // Two primary tabs (master spec §0.1: exactly two, always visible).
+        val tabsWidth =
+            widthDp - LibraryPanelLayout.CLOSE_WIDTH - LibraryPanelLayout.SEARCH_PILL_WIDTH
+        val tabWidth = tabsWidth / 2f
+        val tabs = listOf(
+            LibraryTab.CHARACTERS to "Characters & Symbols",
+            LibraryTab.VISUALS to "Visuals",
+        )
+        tabs.forEachIndexed { index, (tab, label) ->
+            val active = state.activeTab == tab
+            drawLibraryTile(
+                canvas,
+                leftPx = (LibraryPanelLayout.CLOSE_WIDTH + index * tabWidth) * density,
+                topPx = 6f * density,
+                widthPx = (tabWidth - 4f) * density,
+                heightPx = (LibraryPanelLayout.HEADER_HEIGHT - 12f) * density,
+                fillColor = if (active) accentColor else panelSurfaceColor,
+                pressed = (libraryPressedHeader as? LibraryPanelLayout.HeaderHit.Tab)?.tab == tab,
+            )
+            libraryChipTextPaint.textSize = LIBRARY_TAB_TEXT_SIZE * density
+            libraryChipTextPaint.color = if (active) onAccentColor else panelTextColor
+            var drawnLabel = label
+            val maxWidth = (tabWidth - 14f) * density
+            while (
+                libraryChipTextPaint.measureText(drawnLabel) > maxWidth && drawnLabel.length > 3
+            ) {
+                drawnLabel = drawnLabel.dropLast(2)
+            }
+            if (drawnLabel != label) drawnLabel += "…"
+            canvas.drawText(
+                drawnLabel,
+                (LibraryPanelLayout.CLOSE_WIDTH + index * tabWidth + tabWidth / 2f) * density,
+                6f * density + (LibraryPanelLayout.HEADER_HEIGHT - 12f) * density / 2f +
+                    libraryChipTextPaint.textSize / 3f,
+                libraryChipTextPaint,
+            )
+        }
+        // Search pill (same header height — no extra row, master spec §34.2).
+        drawLibraryTile(
+            canvas,
+            leftPx = (widthDp - LibraryPanelLayout.SEARCH_PILL_WIDTH) * density,
+            topPx = 6f * density,
+            widthPx = (LibraryPanelLayout.SEARCH_PILL_WIDTH - 4f) * density,
+            heightPx = (LibraryPanelLayout.HEADER_HEIGHT - 12f) * density,
+            fillColor = panelSurfaceColor,
+            pressed = libraryPressedHeader is LibraryPanelLayout.HeaderHit.SearchPill,
+        )
+        libraryChipTextPaint.textSize = LIBRARY_TAB_TEXT_SIZE * density
+        libraryChipTextPaint.color = panelSecondaryColor
+        val query = state.query
+        val pillText = if (state.searchMode && query.isNotEmpty()) query else "⌕ Search"
+        canvas.drawText(
+            pillText,
+            (widthDp - LibraryPanelLayout.SEARCH_PILL_WIDTH / 2f - 2f) * density,
+            6f * density + (LibraryPanelLayout.HEADER_HEIGHT - 12f) * density / 2f +
+                libraryChipTextPaint.textSize / 3f,
+            libraryChipTextPaint,
+        )
+        libraryChipTextPaint.color = panelTextColor
+    }
+
+    private fun drawLibraryChips(canvas: Canvas, widthDp: Float, chipTop: Float) {
+        val state = libraryController.state
+        val widths = libraryChipWidths()
+        var chipLeft = LibraryPanelLayout.GRID_H_PADDING - libraryChipScrollPx
+        val chipCenterY = (chipTop + LibraryPanelLayout.CHIP_RAIL_HEIGHT / 2f) * density
+        libraryChipTextPaint.textSize = LIBRARY_CHIP_TEXT_SIZE * density
+        libraryChipIds().forEachIndexed { index, id ->
+            val chipWidth = widths.getOrNull(index) ?: return@forEachIndexed
+            val leftPx = chipLeft * density
+            val rightPx = (chipLeft + chipWidth) * density
+            if (rightPx >= 0 && leftPx <= width.toFloat()) {
+                val selected = state.categoryId == id ||
+                    (state.categoryId == null && id == "recent")
+                keyPaint.color = if (selected) accentColor else panelSurfaceColor
+                canvas.drawRoundRect(
+                    leftPx,
+                    (chipTop + (LibraryPanelLayout.CHIP_RAIL_HEIGHT - LibraryPanelLayout.CHIP_HEIGHT) / 2f) * density,
+                    rightPx,
+                    (chipTop + (LibraryPanelLayout.CHIP_RAIL_HEIGHT + LibraryPanelLayout.CHIP_HEIGHT) / 2f) * density,
+                    LibraryPanelLayout.CHIP_HEIGHT / 2f * density,
+                    LibraryPanelLayout.CHIP_HEIGHT / 2f * density,
+                    keyPaint,
+                )
+                libraryChipTextPaint.color = if (selected) onAccentColor else panelSecondaryColor
+                canvas.drawText(
+                    libraryChipLabels().getOrElse(index) { id },
+                    (chipLeft + chipWidth / 2f) * density,
+                    chipCenterY + libraryChipTextPaint.textSize / 3f,
+                    libraryChipTextPaint,
+                )
+                libraryChipTextPaint.color = panelTextColor
+            }
+            chipLeft += chipWidth + LibraryPanelLayout.CHIP_GAP
+        }
+        // Clamp chip scroll to content.
+        val contentWidth = LibraryPanelLayout.chipRailContentWidth(widths) + widthDp / 2f
+        libraryChipScrollPx = libraryChipScrollPx.coerceIn(0f, max(0f, contentWidth - widthDp / 2f))
+    }
+
+    private fun drawLibraryGrid(canvas: Canvas, widthDp: Float, regions: LibraryPanelLayout.Regions) {
+        val state = libraryController.state
+        val spec = LibraryPanelLayout.gridSpec(widthDp)
+        val results = state.results
+        if (results.isEmpty()) {
+            drawLibraryEmptyState(canvas, widthDp, regions)
+            return
+        }
+        val rowPitch = (LibraryPanelLayout.GRID_CELL + LibraryPanelLayout.GRID_GAP) * density
+        val gridTopPx = regions.gridTop * density
+        val gridBottomPx = regions.gridBottom * density
+        val totalRows = ceil(results.size / spec.columns.toFloat()).toInt()
+        val firstRow = max(0, (libraryScrollPx / (LibraryPanelLayout.GRID_CELL + LibraryPanelLayout.GRID_GAP)).toInt() - 1)
+        val lastRow = min(totalRows - 1, firstRow + ((gridBottomPx - gridTopPx) / rowPitch).toInt() + 1)
+        for (row in firstRow..lastRow) {
+            for (column in 0 until spec.columns) {
+                val index = row * spec.columns + column
+                if (index >= results.size) break
+                val item = results[index]
+                val leftPx = (spec.leftPadding + column * (spec.cellWidth + LibraryPanelLayout.GRID_GAP)) * density
+                val topPx = gridTopPx + row * rowPitch - libraryScrollPx
+                val pressed = libraryPressedCell == (row to column)
+                drawLibraryTile(
+                    canvas,
+                    leftPx = leftPx,
+                    topPx = topPx,
+                    widthPx = spec.cellWidth * density,
+                    heightPx = LibraryPanelLayout.GRID_CELL * density,
+                    fillColor = if (pressed) pressedColor else panelSurfaceColor,
+                    pressed = pressed,
+                )
+                drawLibraryGlyph(canvas, item, leftPx, topPx, spec.cellWidth * density)
+            }
+        }
+        val contentHeightPx = totalRows * rowPitch
+        libraryScrollPx = libraryScrollPx.coerceAtLeast(0f)
+        val maxScroll = max(0f, contentHeightPx - (gridBottomPx - gridTopPx))
+        libraryScrollPx = libraryScrollPx.coerceAtMost(maxScroll)
+    }
+
+    /** Draws one grid glyph; missing glyphs show their code point honestly. */
+    private fun drawLibraryGlyph(
+        canvas: Canvas,
+        item: LibraryItem,
+        leftPx: Float,
+        topPx: Float,
+        cellWidthPx: Float,
+    ) {
+        val centerX = leftPx + cellWidthPx / 2f
+        val centerY = topPx + LibraryPanelLayout.GRID_CELL * density / 2f
+        when (item) {
+            is LibraryItem.Emoji -> {
+                libraryEmojiTextPaint.textSize = LIBRARY_EMOJI_TEXT_SIZE * density
+                canvas.drawText(item.entry.sequence, centerX, centerY + libraryEmojiTextPaint.textSize / 3f, libraryEmojiTextPaint)
+            }
+
+            is LibraryItem.Character -> {
+                val combining = item.entry.cls == app.sanskript.symbols.CharacterClass.COMBINING
+                val glyph = (if (combining) "◌" else "") + item.entry.payload
+                if (hasCachedGlyph(item.entry.codePoint)) {
+                    libraryGlyphTextPaint.textSize = LIBRARY_GLYPH_TEXT_SIZE * density
+                    canvas.drawText(glyph, centerX, centerY + libraryGlyphTextPaint.textSize / 3f, libraryGlyphTextPaint)
+                } else {
+                    // No font coverage: explain instead of faking (master spec §9.1).
+                    libraryCodePointPaint.textSize = LIBRARY_CODEPOINT_TEXT_SIZE * density
+                    canvas.drawText(
+                        "U+%04X".format(item.entry.codePoint),
+                        centerX,
+                        centerY + libraryCodePointPaint.textSize / 3f,
+                        libraryCodePointPaint,
+                    )
+                }
+            }
+        }
+    }
+
+    private fun hasCachedGlyph(codePoint: Int): Boolean {
+        val cached = libraryHasGlyphCache[codePoint]
+        if (cached != null) return cached
+        val has = libraryGlyphTextPaint.hasGlyph(String(Character.toChars(codePoint)))
+        if (libraryHasGlyphCache.size > LIBRARY_GLYPH_CACHE_LIMIT) libraryHasGlyphCache.clear()
+        libraryHasGlyphCache[codePoint] = has
+        return has
+    }
+
+    private fun drawLibraryEmptyState(
+        canvas: Canvas,
+        widthDp: Float,
+        regions: LibraryPanelLayout.Regions,
+    ) {
+        val state = libraryController.state
+        val centerY = (regions.gridTop + regions.gridBottom) / 2f * density
+        libraryChipTextPaint.textSize = LIBRARY_TAB_TEXT_SIZE * density
+        libraryChipTextPaint.color = panelSecondaryColor
+        val message = when {
+            state.loading -> "Loading…"
+            state.query.isNotBlank() -> "No results for \"${state.query}\""
+            else -> "Nothing here yet — pick a category below"
+        }
+        canvas.drawText(message, widthDp / 2f * density, centerY, libraryChipTextPaint)
+        libraryChipTextPaint.color = panelTextColor
+    }
+
+    private fun drawLibrarySearchKeyboard(
+        canvas: Canvas,
+        widthDp: Float,
+        heightDp: Float,
+        keyboardTop: Float,
+    ) {
+        val usable = widthDp - 2 * LibraryPanelLayout.SEARCH_KEYBOARD_VERTICAL_PADDING
+        val keyPitch = usable / LibraryPanelLayout.SEARCH_KEYBOARD_COLUMNS
+        val pitchY = LibraryPanelLayout.SEARCH_KEY_HEIGHT + LibraryPanelLayout.SEARCH_KEY_GAP
+        for (rowIndex in 0 until LibraryPanelLayout.SEARCH_KEYBOARD_ROWS) {
+            for (column in 0 until LibraryPanelLayout.SEARCH_KEYBOARD_COLUMNS) {
+                val centerX = LibraryPanelLayout.SEARCH_KEYBOARD_VERTICAL_PADDING +
+                    column * keyPitch + keyPitch / 2f
+                val centerY = keyboardTop + LibraryPanelLayout.SEARCH_KEYBOARD_VERTICAL_PADDING +
+                    rowIndex * pitchY + LibraryPanelLayout.SEARCH_KEY_HEIGHT / 2f
+                val hit = LibraryPanelLayout.searchKeyAt(widthDp, heightDp, centerX, centerY)
+                    ?: continue
+                val label = when (hit) {
+                    is LibraryPanelLayout.SearchKeyHit.Letter -> hit.letter.toString()
+                    LibraryPanelLayout.SearchKeyHit.Backspace -> "⌫"
+                    LibraryPanelLayout.SearchKeyHit.Space -> "space"
+                    LibraryPanelLayout.SearchKeyHit.Done -> "✓"
+                }
+                val pressed = hit == libraryPressedSearchKey
+                val leftPx =
+                    (LibraryPanelLayout.SEARCH_KEYBOARD_VERTICAL_PADDING + column * keyPitch) * density
+                val topPx =
+                    (keyboardTop + LibraryPanelLayout.SEARCH_KEYBOARD_VERTICAL_PADDING + rowIndex * pitchY) * density
+                keyPaint.color = if (pressed) pressedColor else panelSurfaceColor
+                canvas.drawRoundRect(
+                    leftPx,
+                    topPx,
+                    leftPx + (keyPitch - LibraryPanelLayout.SEARCH_KEY_GAP) * density,
+                    topPx + LibraryPanelLayout.SEARCH_KEY_HEIGHT * density,
+                    keyRadiusPx,
+                    keyRadiusPx,
+                    keyPaint,
+                )
+                libraryChipTextPaint.textSize = if (label.length > 1) {
+                    LIBRARY_SEARCH_KEY_TEXT_SIZE * 0.8f * density
+                } else {
+                    LIBRARY_SEARCH_KEY_TEXT_SIZE * density
+                }
+                canvas.drawText(
+                    label,
+                    leftPx + (keyPitch - LibraryPanelLayout.SEARCH_KEY_GAP) * density / 2f,
+                    topPx + LibraryPanelLayout.SEARCH_KEY_HEIGHT * density / 2f +
+                        libraryChipTextPaint.textSize / 3f,
+                    libraryChipTextPaint,
+                )
+            }
+        }
+    }
+
+    private fun drawLibraryDetail(canvas: Canvas, widthDp: Float, heightDp: Float) {
+        val item = libraryController.state.detail ?: return
+        val sheetTop = (heightDp - LibraryPanelLayout.DETAIL_HEIGHT) * density
+        keyPaint.color = panelSurfaceColor
+        canvas.drawRoundRect(
+            4f * density,
+            sheetTop,
+            width.toFloat() - 4f * density,
+            height.toFloat() - 4f * density,
+            keyRadiusPx,
+            keyRadiusPx,
+            keyPaint,
+        )
+        // Glyph preview (large) + name/code point lines.
+        drawLibraryGlyph(
+            canvas,
+            item,
+            leftPx = 12f * density,
+            topPx = sheetTop + 10f * density,
+            cellWidthPx = 56f * density,
+        )
+        libraryChipTextPaint.textSize = LIBRARY_TAB_TEXT_SIZE * density
+        val name = when (item) {
+            is LibraryItem.Character -> item.entry.name.lowercase().replaceFirstChar { it.uppercase() }
+            is LibraryItem.Emoji -> item.entry.name
+        }
+        canvas.drawText(name, 84f * density, sheetTop + 30f * density, libraryChipTextPaint)
+        libraryCodePointPaint.textSize = LIBRARY_CODEPOINT_TEXT_SIZE * density
+        val codeLine = when (item) {
+            is LibraryItem.Character -> "U+%04X".format(item.entry.codePoint)
+            is LibraryItem.Emoji -> item.entry.codePoints.split(" ")
+                .joinToString(" ") { "U+$it" }
+        }
+        canvas.drawText(codeLine, 84f * density, sheetTop + 54f * density, libraryCodePointPaint)
+        // Action buttons: Insert / Copy / Favorite.
+        val buttons = LibraryPanelLayout.detailButtonRects(widthDp, heightDp)
+        val labels = listOf(
+            "Insert",
+            "Copy",
+            if (libraryController.isFavorite(item)) "Unfavorite" else "Favorite",
+        )
+        buttons.forEachIndexed { index, rect ->
+            val pressed = libraryPressedDetailButton == index
+            keyPaint.color = if (pressed) pressedColor else panelBgColor
+            canvas.drawRoundRect(
+                rect.left * density,
+                rect.top * density,
+                rect.right * density,
+                (rect.top + rect.height) * density,
+                keyRadiusPx,
+                keyRadiusPx,
+                keyPaint,
+            )
+            libraryChipTextPaint.textSize = LIBRARY_CHIP_TEXT_SIZE * density
+            canvas.drawText(
+                labels[index],
+                (rect.left + rect.right) / 2f * density,
+                rect.top * density + rect.height * density / 2f + libraryChipTextPaint.textSize / 3f,
+                libraryChipTextPaint,
+            )
+        }
+    }
+
+    private fun drawLibraryTile(
+        canvas: Canvas,
+        leftPx: Float,
+        topPx: Float,
+        widthPx: Float,
+        heightPx: Float,
+        fillColor: Int,
+        pressed: Boolean,
+    ) {
+        keyPaint.color = fillColor
+        canvas.drawRoundRect(
+            leftPx,
+            topPx,
+            leftPx + widthPx,
+            topPx + heightPx,
+            keyRadiusPx,
+            keyRadiusPx,
+            keyPaint,
+        )
+        if (pressed) {
+            keyPaint.color = pressedColor
+            canvas.drawRoundRect(
+                leftPx,
+                topPx,
+                leftPx + widthPx,
+                topPx + heightPx,
+                keyRadiusPx,
+                keyRadiusPx,
+                keyPaint,
+            )
+        }
+    }
+
+    private var libraryPressedHeader: LibraryPanelLayout.HeaderHit? = null
+    private var libraryPressedDetailButton = -1
+    private val libraryGlyphTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        color = panelTextColor
+    }
+    private val libraryEmojiTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        color = panelTextColor
+    }
+    private val libraryChipTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        color = panelTextColor
+    }
+    private val libraryCodePointPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        color = panelSecondaryColor
+    }
+
+    private fun libraryTouchDown(event: MotionEvent) {
+        val state = libraryController.state
+        val widthDp = width / density
+        val heightDp = height / density
+        val xDp = event.x / density
+        val yDp = event.y / density
+        touchDownX = event.x
+        touchDownY = event.y
+        libraryLongPressTriggered = false
+        libraryGridDragging = false
+        libraryChipDragging = false
+        libraryPressedCell = null
+        libraryPressedChipIndex = -1
+        libraryPressedHeader = null
+        libraryPressedSearchKey = null
+        libraryPressedDetailButton = -1
+        if (state.detail != null) {
+            libraryPressedDetailButton =
+                LibraryPanelLayout.detailButtonAt(widthDp, heightDp, xDp, yDp)
+            return
+        }
+        val regions = LibraryPanelLayout.regions(heightDp, state.searchMode)
+        if (state.searchMode && yDp >= regions.searchKeyboardTop) {
+            libraryPressedSearchKey =
+                LibraryPanelLayout.searchKeyAt(widthDp, heightDp, xDp, yDp)
+            invalidate()
+            return
+        }
+        if (yDp < regions.headerTop + LibraryPanelLayout.HEADER_HEIGHT) {
+            libraryPressedHeader = LibraryPanelLayout.headerHitAt(widthDp, xDp, yDp)
+            invalidate()
+            return
+        }
+        val chipIndex = LibraryPanelLayout.chipIndexAt(
+            libraryChipWidths(),
+            libraryChipScrollPx,
+            xDp,
+            yDp,
+            heightDp,
+        )
+        if (chipIndex >= 0) {
+            libraryPressedChipIndex = chipIndex
+            libraryChipScrollStartX = event.x
+            libraryChipScrollStartPx = libraryChipScrollPx
+            invalidate()
+            return
+        }
+        val cell = LibraryPanelLayout.gridCellAt(
+            widthDp,
+            heightDp,
+            state.searchMode,
+            libraryScrollPx,
+            xDp,
+            yDp,
+        )
+        if (cell != null) {
+            libraryPressedCell = cell
+            libraryScrollStartY = event.y
+            libraryScrollStartPx = libraryScrollPx
+            touchHandler.postDelayed(libraryGridLongPress, longPressTimeoutMs)
+            invalidate()
+        }
+    }
+
+    private fun libraryTouchMove(event: MotionEvent) {
+        val state = libraryController.state
+        val movedPx = hypot(event.x - touchDownX, event.y - touchDownY)
+        val slopPx = 8f * density
+        if (libraryPressedCell != null && movedPx > slopPx) {
+            touchHandler.removeCallbacks(libraryGridLongPress)
+            libraryPressedCell = null
+            libraryGridDragging = true
+            invalidate()
+        }
+        if (libraryGridDragging) {
+            val regions = LibraryPanelLayout.regions(
+                height / density,
+                state.searchMode
+            )
+            val viewport = (regions.gridBottom - regions.gridTop) * density
+            libraryController.loadMoreIfNeeded(libraryScrollPx, viewport)
+            val totalRows = ceil(
+                state.results.size / LibraryPanelLayout.gridSpec(width / density).columns.toFloat()
+            ).toInt()
+            val contentHeight = totalRows *
+                (LibraryPanelLayout.GRID_CELL + LibraryPanelLayout.GRID_GAP) * density
+            val maxScroll = max(0f, contentHeight - viewport)
+            libraryScrollPx = (libraryScrollStartPx - (event.y - libraryScrollStartY))
+                .coerceIn(0f, maxScroll)
+            libraryController.dispatch(LibraryPanelState.Action.ScrollTo(libraryScrollPx))
+            invalidate()
+            return
+        }
+        if (libraryPressedChipIndex >= 0 && movedPx > slopPx && abs(event.x - libraryChipScrollStartX) > abs(event.y - touchDownY)) {
+            libraryChipDragging = true
+            libraryPressedChipIndex = -1
+        }
+        if (libraryChipDragging) {
+            val contentWidth = LibraryPanelLayout.chipRailContentWidth(libraryChipWidths())
+            val maxScroll = max(0f, contentWidth - width / density + width / density / 2f)
+            libraryChipScrollPx =
+                (libraryChipScrollStartPx - (event.x - libraryChipScrollStartX)).coerceIn(0f, maxScroll)
+            invalidate()
+        }
+    }
+
+    private fun libraryTouchUp(event: MotionEvent) {
+        val state = libraryController.state
+        val widthDp = width / density
+        val heightDp = height / density
+        val xDp = event.x / density
+        val yDp = event.y / density
+        val scrolled = libraryGridDragging || libraryChipDragging
+        touchHandler.removeCallbacks(libraryGridLongPress)
+        if (state.detail != null) {
+            val button = LibraryPanelLayout.detailButtonAt(widthDp, heightDp, xDp, yDp)
+            if (button >= 0) {
+                libraryController.onDetailButton(button)
+            } else if (yDp < heightDp - LibraryPanelLayout.DETAIL_HEIGHT) {
+                libraryController.dispatch(LibraryPanelState.Action.DetailClose)
+            }
+            libraryPressedDetailButton = -1
+            invalidate()
+            return
+        }
+        val pressedHeader = libraryPressedHeader
+        libraryPressedHeader = null
+        if (!scrolled && pressedHeader != null) {
+            when (pressedHeader) {
+                LibraryPanelLayout.HeaderHit.Close -> closeLibraryPanel()
+                is LibraryPanelLayout.HeaderHit.Tab ->
+                    libraryController.dispatch(LibraryPanelState.Action.SwitchTab(pressedHeader.tab))
+                LibraryPanelLayout.HeaderHit.SearchPill ->
+                    libraryController.dispatch(LibraryPanelState.Action.SearchActivate)
+            }
+            invalidate()
+            return
+        }
+        val pressedChip = libraryPressedChipIndex
+        libraryPressedChipIndex = -1
+        if (!scrolled && pressedChip >= 0 && !state.searchMode) {
+            val ids = libraryChipIds()
+            ids.getOrNull(pressedChip)?.let { id ->
+                libraryController.dispatch(LibraryPanelState.Action.CategorySelect(id))
+            }
+            invalidate()
+            return
+        }
+        if (state.searchMode && yDp >= LibraryPanelLayout.regions(heightDp, true).searchKeyboardTop) {
+            val hit = LibraryPanelLayout.searchKeyAt(widthDp, heightDp, xDp, yDp)
+            val pressed = libraryPressedSearchKey
+            libraryPressedSearchKey = null
+            if (!scrolled && hit != null && hit == pressed) {
+                libraryController.onSearchKey(hit)
+            }
+            invalidate()
+            return
+        }
+        val pressedCell = libraryPressedCell
+        libraryPressedCell = null
+        if (!scrolled && !libraryLongPressTriggered && pressedCell != null) {
+            val upCell = LibraryPanelLayout.gridCellAt(
+                widthDp,
+                heightDp,
+                state.searchMode,
+                libraryScrollPx,
+                xDp,
+                yDp,
+            )
+            if (upCell == pressedCell) {
+                val columns = LibraryPanelLayout.gridSpec(widthDp).columns
+                libraryController.state.results.getOrNull(pressedCell.first * columns + pressedCell.second)
+                    ?.let { item ->
+                        libraryController.insert(item)
+                    }
+            }
+        }
+        libraryLongPressTriggered = false
+        invalidate()
+    }
+
+    private fun libraryTouchCancel() {
+        touchHandler.removeCallbacks(libraryGridLongPress)
+        libraryPressedCell = null
+        libraryPressedChipIndex = -1
+        libraryPressedHeader = null
+        libraryPressedSearchKey = null
+        libraryPressedDetailButton = -1
+        libraryGridDragging = false
+        libraryChipDragging = false
+        libraryLongPressTriggered = false
+        invalidate()
+    }
 
     private fun drawHandle(canvas: Canvas) {
         val centerY = (measurement.handleStripHeightDp * density / 2.0).toFloat()
@@ -2891,6 +3666,16 @@ class KeyboardView(
          * reference's ~46% of the keycap (CR-0002 follow-up key-look match).
          */
         const val LEGEND_HEIGHT_RATIO = 0.65f
+
+        /** Universal library panel text metrics (CR-0011); dp units. */
+        const val LIBRARY_HEADER_GLYPH_SIZE = 18f
+        const val LIBRARY_TAB_TEXT_SIZE = 13f
+        const val LIBRARY_CHIP_TEXT_SIZE = 12f
+        const val LIBRARY_GLYPH_TEXT_SIZE = 24f
+        const val LIBRARY_EMOJI_TEXT_SIZE = 26f
+        const val LIBRARY_CODEPOINT_TEXT_SIZE = 9f
+        const val LIBRARY_SEARCH_KEY_TEXT_SIZE = 14f
+        const val LIBRARY_GLYPH_CACHE_LIMIT = 4096
 
         /** Cursor-arrow long-press repeat timing (owner request). */
         const val ARROW_REPEAT_START_DELAY_MS = 300L
