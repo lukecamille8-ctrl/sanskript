@@ -827,6 +827,15 @@ class KeyboardView(
         }
     }
 
+    private val gestureCallbackCancellation = GestureCallbackCancellation(
+        removeCallback = { callback -> touchHandler.removeCallbacks(callback) },
+        keyLongPress = keyLongPressRunnable,
+        imePickerLongPress = imePickerLongPress,
+        deleteRepeat = deleteRepeat,
+        arrowRepeat = arrowRepeatRunnable,
+        calculatorHistoryLongPress = calculatorLongPress
+    )
+
     fun setNumberContext(context: NumberContext) {
         numberContext = context
     }
@@ -1335,13 +1344,20 @@ class KeyboardView(
     }
 
     override fun onDetachedFromWindow() {
-        touchHandler.removeCallbacks(imePickerLongPress)
-        touchHandler.removeCallbacks(keyLongPressRunnable)
-        touchHandler.removeCallbacks(arrowRepeatRunnable)
+        gestureCallbackCancellation.cancelPending()
         gestureArbiter.onCancel()
         independentTapTracker.cancelAll()
         pendingEnterSwipe.cancel()
+        calculatorTouchCancel()
         dismissPopup()
+        touchDownRow = -1
+        pressedBottomKeyIndex = -1
+        pressedKeyId = null
+        pressedArrowDirection = -1
+        imePickerLongPressTriggered = false
+        longPressTriggered = false
+        primaryPointerId = -1
+        primaryPointerLifted = false
         super.onDetachedFromWindow()
     }
 
@@ -1615,16 +1631,13 @@ class KeyboardView(
             }
             MotionEvent.ACTION_CANCEL -> {
                 if (calculatorOpen) {
-                    calculatorPressedTarget = null
-                    invalidate()
+                    gestureCallbackCancellation.cancelPending()
+                    calculatorTouchCancel()
                     return true
                 }
                 gestureArbiter.onCancel()
                 independentTapTracker.cancelAll()
-                touchHandler.removeCallbacks(keyLongPressRunnable)
-                touchHandler.removeCallbacks(imePickerLongPress)
-                touchHandler.removeCallbacks(deleteRepeat)
-                touchHandler.removeCallbacks(arrowRepeatRunnable)
+                gestureCallbackCancellation.cancelPending()
                 pressedArrowDirection = -1
                 dismissPopup()
                 dismissEnterMenu()
@@ -2488,7 +2501,6 @@ class KeyboardView(
     }
 
     private fun calculatorTouchCancel() {
-        touchHandler.removeCallbacks(calculatorLongPress)
         calculatorPressedTarget = null
         calculatorScrolling = false
         calculatorTabScrolling = false
