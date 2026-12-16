@@ -686,7 +686,8 @@ class KeyboardView(
         if (touchDownRow == 7 && action == BottomRowLongPressAction.SHOW_IME_PICKER &&
             gestureArbiter.onHold()
         ) {
-            independentTapTracker.cancelAll()
+            gestureArbiter.onPopupOpened()
+            independentTapTracker.claimPointerOwnership()
             imePickerLongPressTriggered = true
             onShowImePicker()
         }
@@ -786,7 +787,7 @@ class KeyboardView(
             if (items.isEmpty()) return@Runnable
             if (!gestureArbiter.onHold()) return@Runnable
             gestureArbiter.onPopupOpened()
-            independentTapTracker.cancelAll()
+            independentTapTracker.claimPointerOwnership()
             longPressTriggered = true
             performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             enterMenuItems = items
@@ -817,7 +818,7 @@ class KeyboardView(
         if (alternatives.isNotEmpty()) {
             if (!gestureArbiter.onHold()) return@Runnable
             gestureArbiter.onPopupOpened()
-            independentTapTracker.cancelAll()
+            independentTapTracker.claimPointerOwnership()
             longPressTriggered = true
             performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             // No option is pre-selected: releasing without sliding cancels predictably.
@@ -1480,7 +1481,8 @@ class KeyboardView(
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
                 if (!calculatorOpen && event.pointerCount == 2 && touchDownRow >= 0 &&
-                    !popupManager.isShowing && !enterMenuShowing
+                    !popupManager.isShowing && !enterMenuShowing &&
+                    !independentTapTracker.ownsPointerSequence()
                 ) {
                     val pointerIndex = event.actionIndex
                     val pointerId = event.getPointerId(pointerIndex)
@@ -1755,7 +1757,9 @@ class KeyboardView(
     }
 
     private fun dispatchIndependentPointerTap(tap: IndependentPointerTap?) {
-        if (tap == null || tap.row !in 3..7 || popupManager.isShowing || enterMenuShowing) return
+        if (tap == null || tap.row !in 3..7 || popupManager.isShowing || enterMenuShowing ||
+            independentTapTracker.ownsPointerSequence()
+        ) return
 
         val xPx = tap.downX * density
         val yPx = tap.downY * density

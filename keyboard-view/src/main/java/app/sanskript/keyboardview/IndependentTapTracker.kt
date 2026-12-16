@@ -22,12 +22,15 @@ internal class IndependentTapTracker(
     )
 
     private val activePointers = mutableMapOf<Int, ActivePointer>()
+    private var pointerSequenceOwned = false
 
     fun onDown(pointerId: Int, x: Float, y: Float, row: Int, timestampMs: Long) {
+        if (pointerSequenceOwned) return
         activePointers[pointerId] = ActivePointer(x, y, timestampMs, row)
     }
 
     fun onMove(pointerId: Int, x: Float, y: Float) {
+        if (pointerSequenceOwned) return
         val pointer = activePointers[pointerId] ?: return
         val dx = x - pointer.downX
         val dy = y - pointer.downY
@@ -42,6 +45,7 @@ internal class IndependentTapTracker(
         timestampMs: Long,
         holdDelayMs: Long = this.holdDelayMs
     ): IndependentPointerTap? {
+        if (pointerSequenceOwned) return null
         val pointer = activePointers[pointerId] ?: return null
         onMove(pointerId, x, y)
         activePointers.remove(pointerId)
@@ -52,7 +56,16 @@ internal class IndependentTapTracker(
 
     fun cancelAll() {
         activePointers.clear()
+        pointerSequenceOwned = false
+    }
+
+    /** Clears secondary taps and gives the primary pointer sequence to an overlay. */
+    fun claimPointerOwnership() {
+        activePointers.clear()
+        pointerSequenceOwned = true
     }
 
     fun contains(pointerId: Int): Boolean = pointerId in activePointers
+
+    fun ownsPointerSequence(): Boolean = pointerSequenceOwned
 }
