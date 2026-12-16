@@ -36,7 +36,7 @@ All distances in **dp**, times in **ms**. Values are starting points to be tuned
 | Space (R8 fourth) | ✔ space | ✔ Smart Menu (no move) | ○ language next | ○ language prev | ✔ trackpad ← | ✔ trackpad → | ✔ ". " | — |
 | Sparkle/AI (R8 fifth) | ✔ AI action | ✔ quick-switch | — | — | — | — | — | — |
 | Period (R8 sixth) | ✔ `.` | ✔ 8-punct popup | ✔ `?` | — | — | ✔ onto Space = punct+space+cap | — | — |
-| Enter (R8 seventh) | ✔ IME action | ✔ menu | ✔ newline | ✔ hide keyboard | — | — | Shift = newline (D-53) | — |
+| Enter (R8 seventh) | ✔ IME action | ✔ menu | ✔ newline on release | ✔ hide keyboard on release | — | — | Shift = newline (D-53) | — |
 | Arrows (optional R9) | ✔ ±1 | ✔ repeat→word | — | — | — | — | — | Shift-held: select |
 | R1 icons (Menu, Clipboard, Translate, Mic) | ✔ run | ✔ label bubble (edit mode: reorder) | — | — | middle zone swipes to extra pages (anchors don't scroll) | ← → pages | — | — |
 | R1 AI (center) | ✔ open AI | ✔ quick-switch chips (Ask/Search/Rewrite/Translate) | ✔ open Selection panel | — | page swipe | page swipe | — | — |
@@ -50,7 +50,7 @@ All distances in **dp**, times in **ms**. Values are starting points to be tuned
 - on up: `TAP` (or finalize swipe/glide/popup selection)
 - multi-pointer: second pointer during first → `CHORD` check (Shift armed?) else independent tap (two-thumb typing never blocked)
 - cancel on `ACTION_CANCEL`, rotation, window loss: revert any preview (selection highlight, composing) without side effects.
-Rules: (1) *tap beats everything if under slop and under hold delay*; (2) a pointer can change state only forward (no flip-flop); (3) popups own the pointer until up; (4) S-Panel gestures only start on S-Panel surfaces; (5) system back/home edge gestures reserved by edge margin; (6) all state transitions logged to a debug-only ring buffer (no text).
+Rules: (1) *tap beats everything if under slop and under hold delay*; (2) a pointer can change state only forward (no flip-flop); crossing the configured 8dp slop cancels pending hold timers and permanently disqualifies the original tap; (3) a held popup may advance to `POPUP_SELECT`, and popups own the pointer until up; (4) S-Panel gestures only start on S-Panel surfaces; (5) system back/home edge gestures reserved by edge margin; (6) all state transitions logged to a debug-only ring buffer (no text).
 
 ## 4. Popup geometry
 Popups render in the overlay region above the keyboard; clamp to screen edges (never clip); rows 2×4 (period) / 2×5 (comma) / 2×4 (space menu) / single row (letters, up to 12 items wrapping to 2 rows); item min 44×48dp; selected item scales 1.15× + tick haptic per detent; label bubble above; releasing outside = cancel. RTL mirrors order (first item nearest the thumb side).
@@ -74,7 +74,10 @@ Prompt bar auto-collapse idle 3s (empty field; 1–15s or off); expand 160ms; pa
 | Two fingers down simultaneously on two letters | Both register as independent taps (fast two-thumb typing); never interpreted as a chord unless Shift is one of them |
 | Finger slides off the keyboard edge during glide | Path clamps to the nearest edge key; glide continues; does not cancel |
 | Popup open, then a second pointer touches elsewhere | Second pointer ignored while a popup owns the gesture; first pointer's popup selection still works |
-| Long-press timer running, then finger moves > slop before firing | Timer cancels; reclassify as swipe/glide from the movement, never fires both |
+| Long-press timer running, then finger moves > 8dp slop before firing | Key and IME-picker hold timers cancel; reclassify as swipe/glide, never fires both or the original tap |
+| Pointer crosses slop, then remains down past the hold delay | Gesture stays in its forward swipe/glide classification; it cannot become a hold |
+| Suggestion row receives a drag or `ACTION_UP` beyond slop without an intervening move | Do not select the suggestion; keep the scroll/tap outcome exclusive |
+| `ACTION_CANCEL` arrives during a gesture | Reset to idle without committing the tap, hold, popup choice, or pending Enter swipe action |
 | Orientation change mid-gesture | Gesture cancels cleanly (no partial insert); `ACTION_CANCEL` path reverts any preview highlight |
 | Row collapses while a popup from that row is open | Popup closes first (handle strip ignores taps while a popup/menu is open) |
 | Rapid repeated taps on Delete (not hold) | Each tap deletes exactly one grapheme cluster; no acceleration triggers from taps alone |

@@ -60,6 +60,23 @@ enum class EnterSwipe {
     HIDE,
 }
 
+/** Holds a recognized Enter swipe until release, so ACTION_CANCEL has no host side effect. */
+internal class PendingEnterSwipe {
+    private var pending: EnterSwipe? = null
+
+    fun capture(swipe: EnterSwipe): Boolean {
+        if (pending != null) return false
+        pending = swipe
+        return true
+    }
+
+    fun consume(): EnterSwipe? = pending.also { pending = null }
+
+    fun cancel() {
+        pending = null
+    }
+}
+
 /**
  * Resolves a vertical drag on the Enter key into a swipe action
  * (docs/01 §4.5: swipe up = new line, swipe down = done/hide keyboard, threshold 48dp).

@@ -68,4 +68,23 @@ class ArrowUpDispatchTest {
             )
         )
     }
+
+    @Test
+    fun movementBeyondSlopSuppressesOriginalKeyTapOnUp() {
+        assertFalse(
+            KeyboardStackGeometry.shouldDispatchInputOnUp(
+                touchDownRow = 4,
+                longPressTriggered = false,
+                imePickerTriggered = false,
+                movedBeyondTouchSlop = true
+            )
+        )
+    }
+
+    @Test
+    fun suggestionSelectionIsSuppressedForDraggingOrMovedUpCoordinates() {
+        assertTrue(KeyboardStackGeometry.shouldSelectSuggestionOnUp(isDragging = false, movedBeyondTouchSlop = false))
+        assertFalse(KeyboardStackGeometry.shouldSelectSuggestionOnUp(isDragging = true, movedBeyondTouchSlop = false))
+        assertFalse(KeyboardStackGeometry.shouldSelectSuggestionOnUp(isDragging = false, movedBeyondTouchSlop = true))
+    }
 }

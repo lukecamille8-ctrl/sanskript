@@ -73,4 +73,16 @@ class EnterMenuTest {
         assertEquals(null, EnterSwipeResolver.resolve(47.9f, 48f))
         assertEquals(null, EnterSwipeResolver.resolve(0f, 48f))
     }
+
+    @Test
+    fun enterSwipeCommitsOnceOnReleaseAndCancelDiscardsIt() {
+        val pending = PendingEnterSwipe()
+        assertTrue(pending.capture(EnterSwipe.NEWLINE))
+        assertEquals(EnterSwipe.NEWLINE, pending.consume())
+        assertEquals(null, pending.consume())
+
+        assertTrue(pending.capture(EnterSwipe.HIDE))
+        pending.cancel()
+        assertEquals(null, pending.consume())
+    }
 }
