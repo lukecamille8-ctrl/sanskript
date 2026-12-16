@@ -43,4 +43,25 @@ class IndependentTapTrackerTest {
 
         assertNull(tracker.onUp(9, 70f, 80f, 400L))
     }
+
+    @Test
+    fun overlayOwnershipCancelsAnAlreadyTrackedSecondaryPointer() {
+        tracker.onDown(pointerId = 9, x = 70f, y = 80f, row = 4, timestampMs = 0L)
+        tracker.claimPointerOwnership()
+
+        assertNull(tracker.onUp(9, 70f, 80f, 100L))
+    }
+
+    @Test
+    fun overlayOwnershipRejectsLaterPointersUntilTheSequenceResets() {
+        tracker.claimPointerOwnership()
+        tracker.onDown(pointerId = 9, x = 70f, y = 80f, row = 4, timestampMs = 0L)
+
+        assertNull(tracker.onUp(9, 70f, 80f, 100L))
+
+        tracker.cancelAll()
+        tracker.onDown(pointerId = 10, x = 90f, y = 80f, row = 4, timestampMs = 110L)
+
+        assertEquals(IndependentPointerTap(10, 90f, 80f, 4), tracker.onUp(10, 90f, 80f, 180L))
+    }
 }

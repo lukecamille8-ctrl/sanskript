@@ -73,7 +73,7 @@ Prompt bar auto-collapse idle 3s (empty field; 1–15s or off); expand 160ms; pa
 |---|---|
 | Two fingers down simultaneously on two letters | Both register as independent taps (fast two-thumb typing); never interpreted as a chord unless Shift is one of them |
 | Finger slides off the keyboard edge during glide | Path clamps to the nearest edge key; glide continues; does not cancel |
-| Popup open, then a second pointer touches elsewhere | Second pointer ignored while a popup owns the gesture; first pointer's popup selection still works |
+| Popup, Enter menu, or IME picker opens, then a second pointer touches elsewhere | Cancel any already-tracked second pointer and ignore later pointer downs until the owning touch sequence ends; the overlay owns the gesture |
 | Long-press timer running, then finger moves > 8dp slop before firing | Key and IME-picker hold timers cancel; reclassify as swipe/glide, never fires both or the original tap |
 | Pointer crosses slop, then remains down past the hold delay | Gesture stays in its forward swipe/glide classification; it cannot become a hold |
 | Suggestion row receives a drag or `ACTION_UP` beyond slop without an intervening move | Do not select the suggestion; keep the scroll/tap outcome exclusive |
