@@ -77,8 +77,9 @@ Prompt bar auto-collapse idle 3s (empty field; 1–15s or off); expand 160ms; pa
 | Long-press timer running, then finger moves > 8dp slop before firing | Key and IME-picker hold timers cancel; reclassify as swipe/glide, never fires both or the original tap |
 | Pointer crosses slop, then remains down past the hold delay | Gesture stays in its forward swipe/glide classification; it cannot become a hold |
 | Suggestion row receives a drag or `ACTION_UP` beyond slop without an intervening move | Do not select the suggestion; keep the scroll/tap outcome exclusive |
-| `ACTION_CANCEL` arrives during a gesture | Reset to idle without committing the tap, hold, popup choice, or pending Enter swipe action |
-| Orientation change mid-gesture | Gesture cancels cleanly (no partial insert); `ACTION_CANCEL` path reverts any preview highlight |
+| `ACTION_CANCEL` arrives during a gesture | Cancel every scheduled key repeat/hold and calculator drawer hold, then reset without committing the tap, popup choice, or pending Enter swipe action |
+| View detaches during a gesture or repeat | Cancel every scheduled gesture callback and clear active pointer/menu state; no later delete, cursor move, hold action, or stale menu may fire |
+| Orientation change mid-gesture | Gesture cancels cleanly (no partial insert); the cancel path reverts any preview highlight and removes scheduled callbacks |
 | Row collapses while a popup from that row is open | Popup closes first (handle strip ignores taps while a popup/menu is open) |
 | Rapid repeated taps on Delete (not hold) | Each tap deletes exactly one grapheme cluster; no acceleration triggers from taps alone |
 | Shift armed (Command mode) then user taps a non-letter key (e.g., Enter) | Command mode exits cleanly; Enter behaves normally (never double-fires) |
