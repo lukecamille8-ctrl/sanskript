@@ -21,7 +21,7 @@
 - Item: CR-0011 / ADR-0010 — implement the dual Universal Library per `KEYBOARD_OS_DUAL_LIBRARY_MASTER_SPEC.md` (Rev 5): `:symbols` data layer, `keyboard-view` panel (state/layout/controller), KeyboardView integration, pinned Unicode 18/CLDR 49 data pipeline, spec §15 deliverable docs, registry/ledger updates.
 - Files: `symbols/src/main/java/app/sanskript/symbols/*`, `keyboard-view/src/main/java/app/sanskript/keyboardview/library/*`, `KeyboardView.kt`, `SanskriptIME.kt`, `tools/unicode_import/*`, `docs/CHANGE_REQUESTS/CR-0011-*.md`, `docs/DECISIONS/ADR-0010-*.md`, the five §15 deliverable docs, `docs/02`, `docs/09`, `docs/24`, `docs/CHANGELOG.md`, `docs/LICENSES.md`, `PROGRESS.md`, `PROJECT_DOCUMENTATION_INDEX.md`, `PROJECT_REQUIREMENTS_REGISTER.md`.
 - Verification: `:symbols:test`, `:keyboard-view:testDebugUnitTest`, module lint, `:app:assembleDebug`, `python tools/verify_project.py --skip-gradle`, `python tools/verify_pack.py`. Device pass deferred to H-22/H-13.
-- Commit: pending (hash to be recorded here).
+- Commit: `abc18e9` (CR-0011); `9acc1bc` (CR-0010 dispatcher extraction)
 - Inherited evidence: CR-0009/CR-0010 sessions; 324→395 tests this slice; registry baseline 490 rows preserved.
 - Remaining: device verification of the panel; Rev-5 onboarding slice (spec §59–§63); SY04 picker UI; SY05 grouped results.
 
@@ -33,4 +33,4 @@
 - **Risks**: 41.5 MB uncompressed asset (APK compression not yet measured); on-device behavior (height stability, glyph rendering, TalkBack, insertion latency) unverified until H-22/H-13.
 - **Registry delta**: SY01 not_started→implemented; SY02 not_started→implemented; SY05/SY07 not_started→in_progress; SY06 not_started→implemented; L04 not_started→implemented; SY03/SY08 → blocked (H-14/H-8); K05 note updated. Counts: implemented +5, in_progress +2, blocked +2.
 - **Next slice**: device verification pass (H-22 install, then H-13 matrix incl. TalkBack/RTL/font-scale); then Rev-5 onboarding flow (spec §59–§63) as its own CR.
-- **Commit**: pending (hash to be recorded here).
+- **Commit**: `abc18e9` (CR-0011, branch `codex/g22-touch-script-matrix`; CR-0010 dispatcher landed separately as `9acc1bc`).
