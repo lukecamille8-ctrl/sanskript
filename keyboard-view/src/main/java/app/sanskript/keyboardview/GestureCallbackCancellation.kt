@@ -9,6 +9,7 @@ internal class GestureCallbackCancellation(
     keyLongPress: Runnable,
     imePickerLongPress: Runnable,
     deleteRepeat: Runnable,
+    backspaceHold: Runnable,
     arrowRepeat: Runnable,
     calculatorHistoryLongPress: Runnable
 ) {
@@ -16,6 +17,7 @@ internal class GestureCallbackCancellation(
         keyLongPress,
         imePickerLongPress,
         deleteRepeat,
+        backspaceHold,
         arrowRepeat,
         calculatorHistoryLongPress
     )

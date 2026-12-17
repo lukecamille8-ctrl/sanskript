@@ -37,10 +37,12 @@ class SanskriptIME : InputMethodService() {
     private val backPressHierarchy by lazy {
         BackPressHierarchy(
             mapOf(
-                // CR-0011: the universal library panel closes (detail → search →
-                // panel) before the keyboard itself hides (docs/12 §9, K07).
+                // CR-0012: the Backspace editing menu dismisses first, then the universal
+                // library panel closes (detail → search → panel) before the keyboard
+                // itself hides (docs/12 §9, K07).
                 ImeBackLayer.HUB_OR_MODE to {
-                    rendererKeyboardView?.handleLibraryBack() ?: false
+                    (rendererKeyboardView?.handleBackspaceMenuBack() ?: false) ||
+                        (rendererKeyboardView?.handleLibraryBack() ?: false)
                 },
                 ImeBackLayer.KEYBOARD to {
                     requestHideSelf(0)
@@ -136,6 +138,9 @@ class SanskriptIME : InputMethodService() {
         // requirements (shift spec §4) — email, password, and URI fields never auto-cap.
         renderer.shiftState.reset()
         renderer.shiftState.autoCapitalizeEnabled = shouldAutoCapitalizeField(editorInfo)
+        // Editing history never crosses fields; secure fields disable it entirely
+        // (owner spec §5: history never restores unrelated text; K10 no key logging).
+        renderer.onEditorFieldChanged(isSecureEditorField(editorInfo))
         pushEnterAction(editorInfo)
         // Spacebar language indicator (CR-0004): the actual languages of the active
         // stack. The bundled default layout types English; multilingual layouts append
@@ -171,6 +176,29 @@ class SanskriptIME : InputMethodService() {
             EditorInfo.TYPE_TEXT_VARIATION_WEB_PASSWORD,
             EditorInfo.TYPE_TEXT_VARIATION_URI -> false
             else -> true
+        }
+    }
+
+    /**
+     * True for password-style editors (text or numeric). Editing history and clipboard
+     * capture are disabled for these fields (K10 secure-field restricted mode).
+     */
+    private fun isSecureEditorField(info: EditorInfo?): Boolean {
+        if (info == null) return false
+        if (info.inputType == EditorInfo.TYPE_NULL) return false
+        val inputClass = info.inputType and EditorInfo.TYPE_MASK_CLASS
+        val variation = info.inputType and EditorInfo.TYPE_MASK_VARIATION
+        if (inputClass == EditorInfo.TYPE_CLASS_NUMBER &&
+            variation == EditorInfo.TYPE_NUMBER_VARIATION_PASSWORD
+        ) {
+            return true
+        }
+        if (inputClass != EditorInfo.TYPE_CLASS_TEXT) return false
+        return when (variation) {
+            EditorInfo.TYPE_TEXT_VARIATION_PASSWORD,
+            EditorInfo.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+            EditorInfo.TYPE_TEXT_VARIATION_WEB_PASSWORD -> true
+            else -> false
         }
     }
 

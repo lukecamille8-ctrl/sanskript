@@ -7,4 +7,8 @@
     <string name="calculator_error_underflow">Number too small</string>
     <string name="calculator_error_needs_real">Real number required</string>
     <string name="calculator_error_argument">Check function inputs</string>
+    <string name="backspace_menu_undo">Undo</string>
+    <string name="backspace_menu_redo">Redo</string>
+    <string name="backspace_menu_delete_word">Delete word</string>
+    <string name="backspace_menu_talkback">Backspace editing menu: Undo, Redo, Delete word</string>
 </resources>

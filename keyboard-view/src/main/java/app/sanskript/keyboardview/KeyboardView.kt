@@ -671,22 +671,45 @@ class KeyboardView(
         }
     }
 
+    // --- Backspace Mini Editing Center (G05/G24/T20/AL11; owner spec) -------------------
+    /** Keyboard-originated undo/redo history with validated, windowed transactions. */
+    private val editingHistory = EditingHistoryTracker()
+
+    /** Floating Undo/Redo/Delete-word menu opened by hold + upward swipe on Backspace. */
+    private val backspaceMenu = BackspaceEditingMenu()
+    private var backspaceMenuShowAnimationStartMs = 0L
+    private var backspaceMenuPressedIndex = -1
+
+    /** True when the current sequence started with a DOWN on the already-open menu (tap mode). */
+    private var backspaceMenuTapMode = false
+
+    /** Three-mode Backspace gesture state machine: tap / accelerating hold / swipe-up menu. */
+    private val backspaceGesture = BackspaceGestureController()
+
+    /** True while the active touch sequence on Backspace is owned by [backspaceGesture]. */
+    private var backspaceOwnedGesture = false
+
     /**
-     * Backspace repeat: single-character steps at first, then whole-word steps once the
-     * hold passes [DELETE_WORD_REPEAT_THRESHOLD] repeats, so long holds clear text
-     * sections quickly (long-press backspace spec).
+     * Hold classification timer: fires once [BackspaceGestureController.repeatStartDelayMs]
+     * elapses; starts the accelerating repeat or, with an active selection, deletes the
+     * selection exactly once (owner spec §4: never continue past a selection).
      */
-    private var deleteRepeatCount = 0
-    private val deleteRepeat = object : Runnable {
+    private val backspaceHoldTimer = Runnable {
+        applyBackspaceEffects(backspaceGesture.onHoldElapsed(android.os.SystemClock.uptimeMillis()))
+        if (backspaceGesture.phase == BackspaceGesturePhase.REPEATING) {
+            touchHandler.postDelayed(backspaceRepeatRunnable, backspaceGesture.currentRepeatIntervalMs())
+        }
+    }
+
+    /**
+     * Accelerating repeat deletion: one grapheme cluster per tick (never half an emoji),
+     * interval shrinking toward the floor; release stops immediately (owner spec §4).
+     */
+    private val backspaceRepeatRunnable = object : Runnable {
         override fun run() {
-            deleteRepeatCount++
-            if (deleteRepeatCount > DELETE_WORD_REPEAT_THRESHOLD) {
-                inputTarget.deleteWordBefore()
-                touchHandler.postDelayed(this, DELETE_WORD_REPEAT_INTERVAL_MS)
-            } else {
-                inputTarget.deleteBackward()
-                touchHandler.postDelayed(this, DELETE_CHAR_REPEAT_INTERVAL_MS)
-            }
+            if (backspaceGesture.phase != BackspaceGesturePhase.REPEATING) return
+            executeBackspaceDelete()
+            touchHandler.postDelayed(this, backspaceGesture.currentRepeatIntervalMs())
         }
     }
     private val touchHandler = Handler(Looper.getMainLooper())
@@ -797,7 +820,11 @@ class KeyboardView(
             background = libraryExecutor,
             mainHandler = touchHandler,
             onStateChanged = { invalidate() },
-            onInsert = { payload -> inputTarget.sendText(payload) },
+            onInsert = { payload ->
+                val sent = inputTarget.sendText(payload)
+                if (sent) recordInsertedText(payload)
+                sent
+            },
             onCopy = { text -> copyToClipboard(text) },
         )
     private var libraryScrollPx = 0f
@@ -928,7 +955,8 @@ class KeyboardView(
         removeCallback = { callback -> touchHandler.removeCallbacks(callback) },
         keyLongPress = keyLongPressRunnable,
         imePickerLongPress = imePickerLongPress,
-        deleteRepeat = deleteRepeat,
+        deleteRepeat = backspaceRepeatRunnable,
+        backspaceHold = backspaceHoldTimer,
         arrowRepeat = arrowRepeatRunnable,
         calculatorHistoryLongPress = calculatorLongPress
     )
@@ -947,6 +975,7 @@ class KeyboardView(
     fun dismissPopup() {
         popupManager.dismiss()
         dismissEnterMenu()
+        dismissBackspaceMenu()
         longPressTriggered = false
         invalidate()
     }
@@ -1041,6 +1070,7 @@ class KeyboardView(
         }
         drawLongPressPopup(canvas)
         drawEnterMenu(canvas)
+        drawBackspaceMenu(canvas)
     }
 
     /** Geometry of the long-press popup, shared by drawing and slide-selection. */
@@ -1421,7 +1451,10 @@ class KeyboardView(
         if (index !in items.indices) return
         performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         when (items[index]) {
-            EnterMenuItem.NEW_LINE -> inputTarget.performEnter(app.sanskript.ime.EnterAction.NEWLINE)
+            EnterMenuItem.NEW_LINE -> {
+                inputTarget.performEnter(app.sanskript.ime.EnterAction.NEWLINE)
+                recordInsertedText("\n")
+            }
             EnterMenuItem.SUBMIT -> inputTarget.performEnter(enterAction)
             EnterMenuItem.DONE -> {
                 inputTarget.performEnter(app.sanskript.ime.EnterAction.DONE)
@@ -1444,6 +1477,341 @@ class KeyboardView(
         invalidate()
     }
 
+    // --- Backspace Mini Editing Center: menu geometry, draw, actions -------------------
+
+    /** Rect of the Backspace key in view coordinates (row 6, right edge zone). */
+    private fun backspaceKeyRect(): android.graphics.RectF {
+        val keys = layout.rows[2]
+        val left = (KeyboardStackGeometry.backspaceLeftDp(keys, measurement) * density).toFloat()
+        val keyWidth = (KeyboardStackGeometry.backspaceKeyWidthDp(keys, measurement) * density).toFloat()
+        val top = (measurement.rowTopsDp[6] * density).toFloat()
+        val height = (measurement.rowHeightsDp[6] * density).toFloat()
+        return android.graphics.RectF(left, top, left + keyWidth, top + height)
+    }
+
+    /**
+     * Editing-menu frame: three 48dp icon+label rows anchored ABOVE the Backspace key
+     * (owner spec: the menu reveals upward; row 6 always leaves room above it), clamped
+     * to the view margins. Falls below the key only when no space exists above at all.
+     */
+    private fun backspaceMenuFrame(): PopupFrame {
+        val itemWidthPx = minOf(
+            BACKSPACE_MENU_ITEM_WIDTH_DP * density,
+            (measurement.contentWidthDp * density).toFloat()
+        )
+        val itemHeightPx = ENTER_MENU_ITEM_HEIGHT_DP * density
+        val itemGapPx = POPUP_ITEM_GAP_DP * density
+        val paddingPx = ENTER_MENU_PADDING_DP * density
+        val rows = backspaceMenu.items.size.coerceAtLeast(1)
+        val popupWidth = itemWidthPx + 2 * paddingPx
+        val popupHeight = rows * itemHeightPx + (rows - 1) * itemGapPx + 2 * paddingPx
+
+        val key = backspaceKeyRect()
+        val margin = 8f * density
+        var popupLeft = key.right - popupWidth
+        popupLeft = popupLeft.coerceIn(margin, max(margin, width.toFloat() - margin - popupWidth))
+
+        var popupTop = key.top - popupHeight - 10f * density
+        if (popupTop < margin) {
+            popupTop = key.bottom + 10f * density
+        }
+        return PopupFrame(
+            left = popupLeft,
+            top = popupTop,
+            width = popupWidth,
+            height = popupHeight,
+            cols = 1,
+            rows = rows,
+            itemWidthPx = itemWidthPx,
+            itemHeightPx = itemHeightPx,
+            paddingPx = paddingPx
+        )
+    }
+
+    /** Strict hit-test for tap mode: only enabled chips inside the frame are tappable. */
+    private fun backspaceMenuIndexAt(x: Float, y: Float): Int {
+        if (!backspaceMenu.isShowing) return -1
+        val frame = backspaceMenuFrame()
+        if (x < frame.left || x > frame.left + frame.width) return -1
+        val innerY = y - frame.top - frame.paddingPx
+        if (innerY < 0f) return -1
+        val itemGapPx = POPUP_ITEM_GAP_DP * density
+        val index = (innerY / (frame.itemHeightPx + itemGapPx)).toInt()
+        if (index !in backspaceMenu.items.indices) return -1
+        if (!backspaceMenu.items[index].enabled) return -1
+        return index
+    }
+
+    /** Glide-select for the editing menu; 48dp dead zone outside cancels (docs/12 §4). */
+    private fun updateBackspaceMenuSelection(x: Float, y: Float) {
+        if (!backspaceMenu.isShowing) return
+        val frame = backspaceMenuFrame()
+        val itemGapPx = POPUP_ITEM_GAP_DP * density
+        val deadZone = 48f * density
+        val bottomTolerance = 8f * density
+        val isWithin = x >= frame.left - deadZone && x <= frame.left + frame.width + deadZone &&
+            y >= frame.top - deadZone && y <= frame.top + frame.height + bottomTolerance
+
+        val newIndex = if (!isWithin) {
+            -1
+        } else {
+            val innerY = y - frame.top - frame.paddingPx
+            val idx = (innerY / (frame.itemHeightPx + itemGapPx)).toInt()
+            if (idx in backspaceMenu.items.indices && backspaceMenu.items[idx].enabled) idx else -1
+        }
+
+        if (newIndex != backspaceMenu.selectedIndex) {
+            backspaceMenu.updateSelection(newIndex)
+            if (newIndex >= 0) {
+                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            }
+            invalidate()
+        }
+    }
+
+    /** Executes the selected enabled chip exactly once and closes the menu. */
+    private fun commitBackspaceMenuSelection() {
+        val item = backspaceMenu.selectedEnabledItem()
+        dismissBackspaceMenu()
+        if (item == null) return
+        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        when (item.action) {
+            BackspaceMenuAction.UNDO -> editingHistory.undo(inputTarget)
+            BackspaceMenuAction.REDO -> editingHistory.redo(inputTarget)
+            BackspaceMenuAction.DELETE_WORD -> {
+                val deleted = inputTarget.deleteWordBeforeWithText()
+                recordDeletedText(deleted)
+            }
+        }
+        invalidate()
+    }
+
+    private fun dismissBackspaceMenu() {
+        backspaceMenu.dismiss()
+        backspaceMenuPressedIndex = -1
+        backspaceGesture.onMenuDismissed()
+        invalidate()
+    }
+
+    private fun openBackspaceMenu() {
+        // Close the delete group first: everything deleted during the hold stays ONE
+        // undo transaction the user can restore from the menu they just opened.
+        editingHistory.closeDeleteGroup()
+        independentTapTracker.claimPointerOwnership()
+        longPressTriggered = true
+        backspaceMenuTapMode = false
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        backspaceMenu.show(
+            canUndo = editingHistory.canUndo(inputTarget),
+            canRedo = editingHistory.canRedo(inputTarget)
+        )
+        backspaceMenuShowAnimationStartMs = android.os.SystemClock.uptimeMillis()
+        invalidate()
+    }
+
+    private fun drawBackspaceMenu(canvas: Canvas) {
+        if (!backspaceMenu.isShowing) return
+        val items = backspaceMenu.items
+        if (items.isEmpty()) return
+
+        val frame = backspaceMenuFrame()
+        val cornerRadiusPx = POPUP_CORNER_RADIUS_DP * density
+        val itemGapPx = POPUP_ITEM_GAP_DP * density
+
+        // Same appear animation as the other menus: scale up from the key, ~90ms fade.
+        val elapsed = (android.os.SystemClock.uptimeMillis() - backspaceMenuShowAnimationStartMs)
+            .coerceAtLeast(0L)
+        val progress = (elapsed.toFloat() / POPUP_APPEAR_ANIMATION_MS).coerceIn(0f, 1f)
+        val eased = 1f - (1f - progress) * (1f - progress)
+
+        canvas.save()
+        if (progress < 1f) {
+            val pivotX = frame.left + frame.width / 2f
+            val pivotY = frame.top + frame.height
+            val scale = 0.88f + 0.12f * eased
+            canvas.translate(pivotX, pivotY)
+            canvas.scale(scale, scale)
+            canvas.translate(-pivotX, -pivotY)
+        }
+        val drawAlpha = (255f * eased).toInt().coerceIn(0, 255)
+        keyPaint.alpha = drawAlpha
+
+        val bgRect = android.graphics.RectF(
+            frame.left,
+            frame.top,
+            frame.left + frame.width,
+            frame.top + frame.height
+        )
+        keyPaint.color = ColorUtils.toArgbInt(tokens.colors.popupBackground)
+        canvas.drawRoundRect(bgRect, cornerRadiusPx, cornerRadiusPx, keyPaint)
+
+        keyPaint.style = Paint.Style.STROKE
+        keyPaint.color = android.graphics.Color.argb(0x1F, 0x1E, 0x1E, 0x1E)
+        keyPaint.strokeWidth = 1f * density
+        canvas.drawRoundRect(bgRect, cornerRadiusPx, cornerRadiusPx, keyPaint)
+        keyPaint.style = Paint.Style.FILL
+
+        items.forEachIndexed { index, item ->
+            val itemTop = frame.top + frame.paddingPx +
+                index * (frame.itemHeightPx + itemGapPx)
+            val isSelected = index == backspaceMenu.selectedIndex && item.enabled
+            if (isSelected) {
+                val pillInset = 3f * density
+                val pillRect = android.graphics.RectF(
+                    frame.left + frame.paddingPx + pillInset,
+                    itemTop + pillInset,
+                    frame.left + frame.paddingPx + frame.itemWidthPx - pillInset,
+                    itemTop + frame.itemHeightPx - pillInset
+                )
+                keyPaint.color = accentColor
+                canvas.drawRoundRect(pillRect, 9f * density, 9f * density, keyPaint)
+            }
+
+            // Disabled chips render at 38% alpha (docs/18 §5) and never execute.
+            val baseColor = if (isSelected) onAccentColor else keyTextColor
+            val itemColor = if (item.enabled) {
+                applyAlpha(baseColor, drawAlpha / 255f)
+            } else {
+                applyAlpha(baseColor, (drawAlpha / 255f) * DISABLED_ITEM_ALPHA)
+            }
+
+            keyGlyphPainter.draw(
+                canvas,
+                backspaceMenuGlyph(item.action),
+                frame.left + frame.paddingPx + BACKSPACE_MENU_ICON_CENTER_DP * density,
+                itemTop + frame.itemHeightPx / 2f,
+                (frame.itemHeightPx * 0.46f).coerceAtMost(ENTER_MENU_ICON_MAX_DP * density),
+                itemColor,
+                layoutDirection
+            )
+
+            textPaint.color = itemColor
+            textPaint.textSize = frame.itemHeightPx * BACKSPACE_MENU_LABEL_RATIO
+            textPaint.textAlign = Paint.Align.LEFT
+            canvas.drawText(
+                backspaceMenuLabel(item.action),
+                frame.left + frame.paddingPx + BACKSPACE_MENU_LABEL_X_DP * density,
+                itemTop + frame.itemHeightPx / 2f - (textPaint.ascent() + textPaint.descent()) / 2f,
+                textPaint
+            )
+            textPaint.textAlign = Paint.Align.CENTER
+        }
+        keyPaint.alpha = 255
+        textPaint.alpha = 255
+        canvas.restore()
+        if (progress < 1f) {
+            postInvalidateOnAnimation()
+        }
+    }
+
+    private fun backspaceMenuGlyph(action: BackspaceMenuAction): KeyGlyph = when (action) {
+        BackspaceMenuAction.UNDO -> KeyGlyph.UNDO
+        BackspaceMenuAction.REDO -> KeyGlyph.REDO
+        BackspaceMenuAction.DELETE_WORD -> KeyGlyph.DELETE_WORD
+    }
+
+    private fun backspaceMenuLabel(action: BackspaceMenuAction): String = context.getString(
+        when (action) {
+            BackspaceMenuAction.UNDO -> R.string.backspace_menu_undo
+            BackspaceMenuAction.REDO -> R.string.backspace_menu_redo
+            BackspaceMenuAction.DELETE_WORD -> R.string.backspace_menu_delete_word
+        }
+    )
+
+    /** Re-applies an alpha fraction to an ARGB color without touching hue. */
+    private fun applyAlpha(color: Int, fraction: Float): Int {
+        val clamped = fraction.coerceIn(0f, 1f)
+        val alpha = (((color ushr 24) and 0xFF) * clamped).toInt().coerceIn(0, 255)
+        return (color and 0x00FFFFFF) or (alpha shl 24)
+    }
+
+    // --- Backspace gesture effects + history recording ---------------------------------
+
+    private fun applyBackspaceEffects(effects: List<BackspaceEffect>) {
+        for (effect in effects) {
+            when (effect) {
+                BackspaceEffect.DeleteOnce -> executeBackspaceDelete()
+                BackspaceEffect.StartRepeat -> {
+                    editingHistory.openDeleteGroup()
+                    performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                }
+                BackspaceEffect.RepeatTick -> executeBackspaceDelete()
+                BackspaceEffect.StopRepeat -> {
+                    touchHandler.removeCallbacks(backspaceRepeatRunnable)
+                    editingHistory.closeDeleteGroup()
+                }
+                BackspaceEffect.OpenMenu -> openBackspaceMenu()
+                BackspaceEffect.ReleaseMenuPointer -> Unit // handled in finishPrimaryTouch
+                BackspaceEffect.DismissMenu -> dismissBackspaceMenu()
+            }
+        }
+    }
+
+    /** One grapheme-cluster-safe deletion (selection whole), recorded for undo. */
+    private fun executeBackspaceDelete() {
+        val deleted = inputTarget.deleteGraphemeBackwardWithText()
+        if (deleted != null) {
+            recordDeletedText(deleted)
+            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        }
+        backspaceGesture.onRepeatTickExecuted()
+    }
+
+    /** Records a keyboard-originated insertion with its post-edit context window. */
+    private fun recordInsertedText(text: String) {
+        if (text.isEmpty()) return
+        val before = inputTarget.getTextBeforeCursor(
+            EditingHistoryTracker.CONTEXT_WINDOW + text.length
+        ).orEmpty()
+        val context = if (before.endsWith(text)) {
+            before.substring(0, before.length - text.length)
+        } else {
+            before
+        }
+        editingHistory.recordInsertion(text, context)
+    }
+
+    /** Records a keyboard-originated deletion with the context remaining before the cursor. */
+    private fun recordDeletedText(deleted: String?) {
+        if (deleted.isNullOrEmpty()) return
+        val context = inputTarget.getTextBeforeCursor(EditingHistoryTracker.CONTEXT_WINDOW).orEmpty()
+        editingHistory.recordDeletion(deleted, context)
+    }
+
+    /** Records a replacement (e.g. Shift case-cycle transform) as one undo step. */
+    private fun recordReplacementText(oldText: String, newText: String) {
+        if (oldText == newText) return
+        val before = inputTarget.getTextBeforeCursor(
+            EditingHistoryTracker.CONTEXT_WINDOW + newText.length
+        ).orEmpty()
+        val context = if (before.endsWith(newText)) {
+            before.substring(0, before.length - newText.length)
+        } else {
+            before
+        }
+        editingHistory.recordReplacement(oldText, newText, context)
+    }
+
+    /**
+     * Field lifecycle hook (owner spec §5): clears undo history on every field switch and
+     * disables tracking in secure fields so sensitive text is never held in memory.
+     */
+    fun onEditorFieldChanged(isSecureField: Boolean) {
+        editingHistory.clear()
+        editingHistory.setEnabled(!isSecureField)
+        dismissBackspaceMenu()
+    }
+
+    /** Back order (K07): the editing menu dismisses before panels and keyboard hide. */
+    fun handleBackspaceMenuBack(): Boolean {
+        if (!backspaceMenu.isShowing) return false
+        dismissBackspaceMenu()
+        return true
+    }
+
+    /** True while the Backspace editing menu owns the overlay. */
+    fun isBackspaceMenuShowing(): Boolean = backspaceMenu.isShowing
+
     override fun onDetachedFromWindow() {
         gestureCallbackCancellation.cancelPending()
         gestureArbiter.onCancel()
@@ -1451,6 +1819,9 @@ class KeyboardView(
         pendingEnterSwipe.cancel()
         calculatorTouchCancel()
         dismissPopup()
+        backspaceGesture.reset()
+        backspaceOwnedGesture = false
+        editingHistory.closeDeleteGroup()
         touchDownRow = -1
         pressedBottomKeyIndex = -1
         pressedKeyId = null
@@ -1471,6 +1842,19 @@ class KeyboardView(
                 }
                 if (libraryController.state.open) {
                     libraryTouchDown(event)
+                    return true
+                }
+                if (backspaceMenu.isShowing) {
+                    // Tap mode (owner spec §7): the menu owns the gesture until dismissed;
+                    // a tap on an enabled chip executes it, anywhere else dismisses.
+                    backspaceMenuTapMode = true
+                    backspaceMenuPressedIndex = backspaceMenuIndexAt(event.x, event.y)
+                    if (backspaceMenuPressedIndex < 0) {
+                        dismissBackspaceMenu()
+                    } else {
+                        backspaceMenu.updateSelection(backspaceMenuPressedIndex)
+                        invalidate()
+                    }
                     return true
                 }
                 primaryPointerId = event.getPointerId(event.actionIndex)
@@ -1550,8 +1934,18 @@ class KeyboardView(
                         pressedKeyHeight = (measurement.rowHeightsDp[touchDownRow] * density).toFloat()
                         touchHandler.postDelayed(keyLongPressRunnable, longPressTimeoutMs)
                     } else if (touchDownRow == 6 && hitIndex == keys.size) {
-                        deleteRepeatCount = 0
-                        touchHandler.postDelayed(deleteRepeat, 400)
+                        // Backspace Mini Editing Center: classification starts now; nothing
+                        // is deleted before the gesture is a tap, a classified hold, or an
+                        // intentional upward swipe (owner spec §7).
+                        val hasSelection = !inputTarget.getSelectedText().isNullOrEmpty()
+                        backspaceGesture.onDown(
+                            event.x / density,
+                            event.y / density,
+                            event.eventTime,
+                            hasSelection
+                        )
+                        backspaceOwnedGesture = true
+                        touchHandler.postDelayed(backspaceHoldTimer, backspaceGesture.repeatStartDelayMs())
                     }
                 } else if (touchDownRow == 7) {
                     if (pressedBottomKeyIndex == 1) pressedKeyId = ","
@@ -1590,7 +1984,7 @@ class KeyboardView(
                     return true
                 }
                 if (!calculatorOpen && event.pointerCount == 2 && touchDownRow >= 0 &&
-                    !popupManager.isShowing && !enterMenuShowing &&
+                    !popupManager.isShowing && !enterMenuShowing && !backspaceMenu.isShowing &&
                     !independentTapTracker.ownsPointerSequence()
                 ) {
                     val pointerIndex = event.actionIndex
@@ -1644,7 +2038,8 @@ class KeyboardView(
                 if (gestureArbiter.movedBeyondSlop) {
                     touchHandler.removeCallbacks(keyLongPressRunnable)
                     touchHandler.removeCallbacks(imePickerLongPress)
-                    touchHandler.removeCallbacks(deleteRepeat)
+                    touchHandler.removeCallbacks(backspaceHoldTimer)
+                    touchHandler.removeCallbacks(backspaceRepeatRunnable)
                 }
 
                 if (touchDownRow == KeyboardStackGeometry.ARROW_ROW_INDEX) {
@@ -1664,6 +2059,13 @@ class KeyboardView(
                     return true
                 }
 
+                if (backspaceMenu.isShowing) {
+                    // Glide-select over the editing chips (owner spec §7); the menu owns
+                    // the pointer until release or dismissal.
+                    updateBackspaceMenuSelection(event.x, event.y)
+                    return true
+                }
+
                 // Enter swipe (docs/01 §4.5): up = newline, down = done/hide, 48dp.
                 // The swipe owns the gesture at threshold, but its action waits for UP so
                 // ACTION_CANCEL can discard it without changing host text or hiding IME.
@@ -1679,6 +2081,15 @@ class KeyboardView(
                         invalidate()
                         return true
                     }
+                }
+
+                // Backspace three-mode classification (owner spec §1): an intentional
+                // upward swipe opens the Editing Center and stops any running repeat;
+                // other slop movement cancels the pending tap/repeat forward-only.
+                if (backspaceOwnedGesture) {
+                    applyBackspaceEffects(
+                        backspaceGesture.onMove(event.x / density, event.y / density)
+                    )
                 }
 
                 if (popupManager.isShowing) {
@@ -1769,6 +2180,9 @@ class KeyboardView(
                 pressedArrowDirection = -1
                 dismissPopup()
                 dismissEnterMenu()
+                applyBackspaceEffects(backspaceGesture.onCancel())
+                backspaceOwnedGesture = false
+                editingHistory.closeDeleteGroup()
                 touchDownRow = -1
                 pressedBottomKeyIndex = -1
                 pressedKeyId = null
@@ -1800,7 +2214,8 @@ class KeyboardView(
             resolvedGesture == GestureState.POPUP_SELECT
         touchHandler.removeCallbacks(keyLongPressRunnable)
         touchHandler.removeCallbacks(imePickerLongPress)
-        touchHandler.removeCallbacks(deleteRepeat)
+        touchHandler.removeCallbacks(backspaceHoldTimer)
+        touchHandler.removeCallbacks(backspaceRepeatRunnable)
         touchHandler.removeCallbacks(arrowRepeatRunnable)
         pressedArrowDirection = -1
 
@@ -1832,6 +2247,7 @@ class KeyboardView(
                 val suggestion = currentSuggestions.getOrNull(index)
                 if (!suggestion.isNullOrEmpty()) {
                     inputTarget.sendText("$suggestion ")
+                    recordInsertedText("$suggestion ")
                     performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                 }
             }
@@ -1845,6 +2261,7 @@ class KeyboardView(
             val selected = popupManager.selectCurrentOption()
             if (selected != null) {
                 inputTarget.sendText(selected)
+                recordInsertedText(selected)
                 performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
             }
             longPressTriggered = false
@@ -1861,6 +2278,40 @@ class KeyboardView(
             touchDownRow = -1
             pressedBottomKeyIndex = -1
             pressedKeyId = null
+            invalidate()
+            return
+        }
+
+        if (backspaceMenu.isShowing) {
+            // Release on a hovered enabled chip commits it (glide-select). Without a
+            // hover: a swipe-opened menu stays open for tapping (owner spec §7 compact
+            // chips are tappable); a tap-mode sequence dismisses like any popup.
+            if (backspaceMenu.selectedEnabledItem() != null) {
+                commitBackspaceMenuSelection()
+            } else if (backspaceMenuTapMode) {
+                dismissBackspaceMenu()
+            }
+            backspaceMenuPressedIndex = -1
+            backspaceMenuTapMode = false
+            backspaceGesture.onMenuDismissed()
+            backspaceOwnedGesture = false
+            touchDownRow = -1
+            pressedBottomKeyIndex = -1
+            pressedKeyId = null
+            invalidate()
+            return
+        }
+
+        if (backspaceOwnedGesture) {
+            // The controller owns this Backspace sequence: a classified tap deletes
+            // once, release stops an active repeat immediately (owner spec §4).
+            applyBackspaceEffects(backspaceGesture.onUp())
+            backspaceOwnedGesture = false
+            editingHistory.closeDeleteGroup()
+            touchDownRow = -1
+            pressedBottomKeyIndex = -1
+            pressedKeyId = null
+            pressedZone = Int.MIN_VALUE
             invalidate()
             return
         }
@@ -1884,7 +2335,7 @@ class KeyboardView(
 
     private fun dispatchIndependentPointerTap(tap: IndependentPointerTap?) {
         if (tap == null || tap.row !in 3..7 || popupManager.isShowing || enterMenuShowing ||
-            independentTapTracker.ownsPointerSequence()
+            backspaceMenu.isShowing || independentTapTracker.ownsPointerSequence()
         ) return
 
         val xPx = tap.downX * density
@@ -1984,6 +2435,7 @@ class KeyboardView(
         )
         if (index in numberLabels.indices) {
             inputTarget.sendText(numberLabels[index])
+            recordInsertedText(numberLabels[index])
         }
     }
 
@@ -2001,12 +2453,16 @@ class KeyboardView(
             val isUppercase = shiftState.mode != ShiftMode.OFF || shifted
             val charToSend = if (isUppercase) label.uppercase() else label.lowercase()
             inputTarget.sendText(charToSend)
+            recordInsertedText(charToSend)
             shiftState.handleLetterComposed()
             invalidate()
         } else if (row == 6 && hitIndex == keys.size) {
             // Backspace clears an active text selection whole (owner request), else it
-            // steps back one character. [InputTarget.deleteBackward] owns that decision.
-            inputTarget.deleteBackward()
+            // steps back one grapheme cluster; every deletion is undoable (T20/AL11).
+            // The primary touch sequence is owned by [backspaceGesture]; this branch
+            // serves independent secondary-thumb taps.
+            val deleted = inputTarget.deleteGraphemeBackwardWithText()
+            recordDeletedText(deleted)
             invalidate()
         } else if (row == 6 && hitIndex == -1 && pressedHitIndex == -1) {
             // Shift zone only (letterKeyIndexAtDp returns -1 for Shift). The backspace
@@ -2015,6 +2471,7 @@ class KeyboardView(
             if (!selected.isNullOrEmpty() && shiftState.transformSelectedTextEnabled) {
                 val transformed = TextTransformUtils.nextTransformedText(selected)
                 inputTarget.replaceSelectedText(transformed)
+                recordReplacementText(selected, transformed)
             } else {
                 shiftState.handleShiftTap(System.currentTimeMillis())
             }
@@ -2028,19 +2485,24 @@ class KeyboardView(
                 // CR-0011/ADR-0010: far-left Symbols key opens Characters & Symbols.
                 openLibraryPanel(LibraryTab.CHARACTERS)
             }
-            1 -> inputTarget.sendText(",")
+            1 -> {
+                inputTarget.sendText(",")
+                recordInsertedText(",")
+            }
             2 -> {
                 // CR-0011/ADR-0010: smiley key opens Visuals & Expressions.
                 openLibraryPanel(LibraryTab.VISUALS)
             }
             3 -> {
                 inputTarget.commitSpace()
+                recordInsertedText(" ")
                 if (shiftState.autoCapitalizeEnabled && inputTarget.shouldAutoCapitalize()) {
                     shiftState.triggerAutoCapitalize()
                 }
             }
             5 -> {
                 inputTarget.sendText(".")
+                recordInsertedText(".")
                 if (shiftState.autoCapitalizeEnabled && inputTarget.shouldAutoCapitalize()) {
                     shiftState.triggerAutoCapitalize()
                 }
@@ -2052,6 +2514,9 @@ class KeyboardView(
                 // convention), consuming the one-shot like a letter tap does.
                 ShiftAwareEnterDispatcher.dispatch(shiftState, enterAction) { action ->
                     inputTarget.performEnter(action)
+                    if (action == app.sanskript.ime.EnterAction.NEWLINE) {
+                        recordInsertedText("\n")
+                    }
                 }
                 if (shiftState.autoCapitalizeEnabled && inputTarget.shouldAutoCapitalize()) {
                     shiftState.triggerAutoCapitalize()
@@ -3347,6 +3812,7 @@ class KeyboardView(
     private fun handleCalculatorEffect(effect: CalcEffect?) {
         if (effect is CalcEffect.InsertAndClose) {
             inputTarget.sendText(effect.text)
+            recordInsertedText(effect.text)
             closeCalculator()
         }
     }
@@ -3699,10 +4165,14 @@ class KeyboardView(
         const val ARROW_REPEAT_START_DELAY_MS = 300L
         const val ARROW_REPEAT_INTERVAL_MS = 140L
 
-        /** Backspace repeat: character steps, then whole-word steps on long holds. */
-        const val DELETE_CHAR_REPEAT_INTERVAL_MS = 60L
-        const val DELETE_WORD_REPEAT_THRESHOLD = 8
-        const val DELETE_WORD_REPEAT_INTERVAL_MS = 200L
+        /** Backspace Editing Center menu metrics (owner spec §7: compact chips, 48dp rows). */
+        const val BACKSPACE_MENU_ITEM_WIDTH_DP = 220f
+        const val BACKSPACE_MENU_ICON_CENTER_DP = 30f
+        const val BACKSPACE_MENU_LABEL_X_DP = 54f
+        const val BACKSPACE_MENU_LABEL_RATIO = 0.34f
+
+        /** Disabled menu-item opacity (docs/18 §5: disabled = 38% alpha). */
+        const val DISABLED_ITEM_ALPHA = 0.38f
 
         /** Compact long-press popup metrics (owner request: small, low-profile windows). */
         const val POPUP_ITEM_SIZE_DP = 32f

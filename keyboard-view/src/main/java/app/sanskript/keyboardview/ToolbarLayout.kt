@@ -36,6 +36,12 @@ object ToolbarMetrics {
     /** Standard glyph box as a fraction of the slot width; keeps neighbors apart. */
     const val GLYPH_SLOT_RATIO: Float = 0.64f
 
+    /** Menu glyph box (owner request CR-0012: bigger) as a fraction of row height. */
+    const val MENU_HEIGHT_RATIO: Float = 0.86f
+
+    /** Menu glyph box as a fraction of the slot width on narrow screens. */
+    const val MENU_SLOT_RATIO: Float = 0.68f
+
     /** AI hero pill height as a fraction of the R1 row height. */
     const val HERO_HEIGHT_RATIO: Float = 0.84f
 
@@ -46,13 +52,13 @@ object ToolbarMetrics {
     const val HERO_GLYPH_RATIO: Float = 0.55f
 
     /** Microphone chip height as a fraction of the R1 row height (owner-requested increase). */
-    const val MIC_HEIGHT_RATIO: Float = 0.86f
+    const val MIC_HEIGHT_RATIO: Float = 0.90f
 
     /** Microphone chip height as a fraction of the slot width on narrow screens. */
-    const val MIC_SLOT_RATIO: Float = 0.66f
+    const val MIC_SLOT_RATIO: Float = 0.70f
 
     /** Microphone glyph box as a fraction of the mic chip height. */
-    const val MIC_GLYPH_RATIO: Float = 0.90f
+    const val MIC_GLYPH_RATIO: Float = 0.92f
 
     /** Extra ink scale inside the glyph box, so marks fill 5% more of their box. */
     const val INK_GAIN: Float = 1.05f
@@ -61,8 +67,13 @@ object ToolbarMetrics {
      * Compensating scale for the filled Material Symbols glyphs: they span more of
      * their 24-unit box than the previous stroke marks, so they draw slightly smaller
      * to keep the visible ink at the reference keyboard's absolute size.
+     * IMPORTANT (CR-0012): the AI mark keeps this exact gain — owner: "make the AI
+     * icon stay the same" while every other toolbar icon renders with lighter ink.
      */
     const val MATERIAL_INK_GAIN: Float = 0.90f
+
+    /** Lighter ink for every toolbar glyph except AI (owner request CR-0012). */
+    const val MATERIAL_INK_GAIN_LIGHT: Float = 0.82f
 
     /**
      * Glyph box in pixels for the six standard slots.
@@ -72,6 +83,16 @@ object ToolbarMetrics {
      */
     fun glyphPx(rowHeightPx: Float, slotWidthPx: Float): Float =
         minOf(rowHeightPx * GLYPH_HEIGHT_RATIO, slotWidthPx * GLYPH_SLOT_RATIO)
+
+    /**
+     * Menu glyph box in pixels (far-left anchor; owner request: bigger than the
+     * standard glyphs, matching the microphone's visual weight).
+     *
+     * @param rowHeightPx Measured R1 row height in pixels.
+     * @param slotWidthPx Width of one of the seven slots in pixels.
+     */
+    fun menuPx(rowHeightPx: Float, slotWidthPx: Float): Float =
+        minOf(rowHeightPx * MENU_HEIGHT_RATIO, slotWidthPx * MENU_SLOT_RATIO)
 
     /**
      * AI hero pill height in pixels for the center slot. The lens-star glyph is
