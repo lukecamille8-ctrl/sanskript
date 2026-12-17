@@ -95,4 +95,54 @@ class NumberAlternativesTest {
         assertNull(NumberAlternatives.getCustomAlternatives("1"))
         assertTrue(NumberAlternatives.getAlternatives("1").contains("¹"))
     }
+
+    // --- CR-0012: superscript/subscript alphabet variants (owner request) -------------
+
+    @Test
+    fun everyLetterHasItsUnicodeSuperscriptExceptQ() {
+        for (letter in 'a'..'z') {
+            val key = letter.toString()
+            val expected = NumberAlternatives.superscriptLetters[key]
+            val alternatives = NumberAlternatives.getAlternatives(key)
+            if (expected == null) {
+                // Unicode has no superscript q — nothing fabricated in its place.
+                assertEquals('q', letter)
+                assertTrue("q must not gain a fake superscript", alternatives.isEmpty())
+            } else {
+                assertTrue("$key must offer $expected", alternatives.contains(expected))
+            }
+        }
+    }
+
+    @Test
+    fun subscriptsAppearOnlyWhereUnicodeDefinesThem() {
+        val withSubscript = listOf("a", "e", "h", "i", "j", "k", "l", "m", "n", "o", "p", "r", "s", "t", "u", "v", "x")
+        for (key in withSubscript) {
+            val expected = NumberAlternatives.subscriptLetters[key]!!
+            assertTrue("$key must offer $expected", NumberAlternatives.getAlternatives(key).contains(expected))
+        }
+        val withoutSubscript = listOf("b", "c", "d", "f", "g", "q", "w", "y", "z")
+        for (key in withoutSubscript) {
+            val alternatives = NumberAlternatives.getAlternatives(key)
+            assertTrue(
+                "$key must not contain a subscript",
+                alternatives.none { it in NumberAlternatives.subscriptLetters.values }
+            )
+        }
+    }
+
+    @Test
+    fun accentsStayFirstAndScriptVariantsAppendAfter() {
+        val a = NumberAlternatives.getAlternatives("a")
+        // G04 order: accents first, then the script variants.
+        assertEquals("á", a.first())
+        assertEquals(listOf("ᵃ", "ₐ"), a.takeLast(2))
+    }
+
+    @Test
+    fun uppercaseLetterKeysResolveToLowercaseVariants() {
+        val alternatives = NumberAlternatives.getAlternatives("A")
+        assertTrue(alternatives.contains("ᵃ"))
+        assertTrue(alternatives.contains("ₐ"))
+    }
 }

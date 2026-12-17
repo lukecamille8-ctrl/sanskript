@@ -34,7 +34,7 @@ def main():
 
     if not skip_gradle:
         log("INFO", "Running gradlew test...")
-        gradlew = ["cmd.exe", "/c", "gradlew.bat", "test"] if os.name == "nt" else ["./gradlew", "test"]
+        gradlew = ["cmd.exe", "/c", ".\\gradlew.bat", "test"] if os.name == "nt" else ["./gradlew", "test"]
         try:
             res = subprocess.run(gradlew, capture_output=True, text=True, timeout=300)
             if res.returncode != 0:

@@ -23,7 +23,6 @@ internal class ToolbarIconPainter {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
     }
-    private val apps = materialPath(MaterialToolbarPaths.APPS)
     private val appsGrid = appsGridFilledPath()
     private val aiSparkle = materialPath(MaterialToolbarPaths.AUTO_AWESOME)
     private val clipboard = materialPath(MaterialToolbarPaths.CLIPBOARD)
@@ -52,39 +51,69 @@ internal class ToolbarIconPainter {
         fill.color = iconColor
 
         when (tool) {
-            ToolbarTool.MENU -> drawMaterial(canvas, sizePx) { canvas.drawPath(apps, fill) }
-            ToolbarTool.CLIPBOARD -> drawMaterial(canvas, sizePx) {
+            // Menu: the reference keyboard's launcher grid — four large rounded tiles
+            // (CR-0002 parity), drawn at its own bigger box (CR-0012) with light ink.
+            ToolbarTool.MENU -> drawMaterial(canvas, sizePx, ToolbarMetrics.MATERIAL_INK_GAIN_LIGHT) {
+                canvas.drawPath(appsGrid, fill)
+            }
+            ToolbarTool.CLIPBOARD -> drawMaterial(canvas, sizePx, ToolbarMetrics.MATERIAL_INK_GAIN_LIGHT) {
                 canvas.drawPath(clipboard, fill)
                 drawClipboardBars(canvas)
             }
-            ToolbarTool.TRANSLATE -> drawMaterial(canvas, sizePx) { canvas.drawPath(translate, fill) }
-            ToolbarTool.AI ->
-                // CR-0004 (owner brief §2D): the AI sparkle uses the same neutral
-                // charcoal treatment as the other icons — no permanent accent badge.
-                // The accent appears only on active/pressed/processing states (D-56).
+            ToolbarTool.TRANSLATE ->
+                drawMaterial(canvas, sizePx, ToolbarMetrics.MATERIAL_INK_GAIN_LIGHT) {
+                    canvas.drawPath(translate, fill)
+                }
+            ToolbarTool.AI -> {
+                // CR-0012: the AI mark keeps its EXACT prior treatment (owner: "make the
+                // AI icon stay the same") — accent halo + standard Material ink gain.
+                val chipPx = sizePx * 0.90f
+                fill.color = accentColor
+                fill.alpha = 48
+                canvas.drawCircle(0f, 0f, chipPx / 2f, fill)
+                fill.alpha = 255
+                fill.color = iconColor
                 drawMaterial(canvas, sizePx) { canvas.drawPath(aiSparkle, fill) }
-            ToolbarTool.CALCULATOR -> drawMaterial(canvas, sizePx) { canvas.drawPath(calculator, fill) }
-            ToolbarTool.SEARCH -> drawMaterial(canvas, sizePx) { canvas.drawPath(magnifier, fill) }
+            }
+            ToolbarTool.CALCULATOR ->
+                drawMaterial(canvas, sizePx, ToolbarMetrics.MATERIAL_INK_GAIN_LIGHT) {
+                    canvas.drawPath(calculator, fill)
+                }
+            ToolbarTool.SEARCH -> drawMaterial(canvas, sizePx, ToolbarMetrics.MATERIAL_INK_GAIN_LIGHT) {
+                canvas.drawPath(magnifier, fill)
+            }
             ToolbarTool.MIC -> {
                 val chipPx = sizePx / ToolbarMetrics.MIC_GLYPH_RATIO
                 drawMicChip(canvas, chipPx, chipColor)
                 fill.color = iconColor
-                drawMaterial(canvas, sizePx) { canvas.drawPath(mic, fill) }
+                drawMaterial(canvas, sizePx, ToolbarMetrics.MATERIAL_INK_GAIN_LIGHT) {
+                    canvas.drawPath(mic, fill)
+                }
             }
-            ToolbarTool.EMOJI -> drawMaterial(canvas, sizePx) { canvas.drawPath(appsGrid, fill) }
-            ToolbarTool.GIF -> drawMaterial(canvas, sizePx) { canvas.drawPath(appsGrid, fill) }
+            ToolbarTool.EMOJI -> drawMaterial(canvas, sizePx, ToolbarMetrics.MATERIAL_INK_GAIN_LIGHT) {
+                canvas.drawPath(appsGrid, fill)
+            }
+            ToolbarTool.GIF -> drawMaterial(canvas, sizePx, ToolbarMetrics.MATERIAL_INK_GAIN_LIGHT) {
+                canvas.drawPath(appsGrid, fill)
+            }
         }
         canvas.restore()
     }
 
     /**
      * Draws one glyph inside the [sizePx] box. Filled Material glyphs carry more ink
-     * than the previous stroke marks, so they scale by [ToolbarMetrics.MATERIAL_INK_GAIN]
-     * to keep the visual ink at the reference keyboard's absolute size.
+     * than the previous stroke marks, so they scale by [inkGain] (default: the reference
+     * gain; CR-0012 uses [ToolbarMetrics.MATERIAL_INK_GAIN_LIGHT] for lighter non-AI ink)
+     * to keep the visible ink at the intended absolute size.
      */
-    private inline fun drawMaterial(canvas: Canvas, glyphPx: Float, draw: () -> Unit) {
+    private inline fun drawMaterial(
+        canvas: Canvas,
+        glyphPx: Float,
+        inkGain: Float = ToolbarMetrics.MATERIAL_INK_GAIN,
+        draw: () -> Unit
+    ) {
         canvas.save()
-        val scale = glyphPx * ToolbarMetrics.MATERIAL_INK_GAIN * ToolbarMetrics.INK_GAIN / GRID
+        val scale = glyphPx * inkGain * ToolbarMetrics.INK_GAIN / GRID
         canvas.scale(scale, scale)
         canvas.translate(-GRID / 2f, -GRID / 2f)
         draw()

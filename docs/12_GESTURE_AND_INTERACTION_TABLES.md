@@ -82,7 +82,7 @@ Prompt bar auto-collapse idle 3s (empty field; 1–15s or off); expand 160ms; pa
 | Orientation change mid-gesture | Gesture cancels cleanly (no partial insert); the cancel path reverts any preview highlight and removes scheduled callbacks |
 | Row collapses while a popup from that row is open | Popup closes first (handle strip ignores taps while a popup/menu is open) |
 | Rapid repeated taps on Delete (not hold) | Each tap deletes exactly one grapheme cluster; no acceleration triggers from taps alone |
-| Shift armed (Command mode) then user taps a non-letter key (e.g., Enter) | Command mode exits cleanly; Enter behaves normally (never double-fires) |
+| Shift armed (Command mode) then user taps a non-letter key (e.g., Enter) | Command mode exits cleanly; Enter uses the configured action exactly once |
 | Shift one-shot or caps lock armed then user taps Enter | Shift+Enter = plain newline, never submits (D-53); one-shot is consumed, caps lock persists |
 | Glide-delete released exactly at the origin (no net movement) | No deletion; equivalent to a cancelled gesture, not a 1-char delete |
 | S-Panel handle drag exceeds max/min height | Clamps with a soft rubber-band visual (8dp max overscroll), snaps back |

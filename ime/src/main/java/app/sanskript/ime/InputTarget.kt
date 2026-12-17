@@ -5,29 +5,80 @@ interface InputTarget {
     /** Commits [text] to the active editor. */
     fun sendText(text: String): Boolean
 
-    /** Deletes one character immediately before the cursor; an active text selection is cleared whole. */
+    /** Deletes one user-perceived grapheme cluster immediately before the cursor; an active text selection is cleared whole. */
     fun deleteBackward(): Boolean
 
-    /** Deletes the word immediately before the cursor (long-hold backspace acceleration). */
+    /**
+     * Deletes one user-perceived grapheme cluster before the cursor (or the whole active
+     * selection once) and returns the exact deleted text, or `null` if nothing was deleted.
+     */
+    fun deleteGraphemeBackwardWithText(): String? {
+        val selected = getSelectedText()
+        if (!selected.isNullOrEmpty()) {
+            return if (deleteBackward()) selected else null
+        }
+        val before = getTextBeforeCursor(GRAPHEME_SCAN_LENGTH)
+        if (before.isNullOrEmpty()) {
+            return if (deleteBackward()) "" else null
+        }
+        val start = GraphemeUtils.previousGraphemeBoundary(before, before.length)
+        val count = before.length - start
+        if (count <= 0) return null
+        val deleted = before.substring(start)
+        return if (deleteSurroundingText(count, 0)) deleted else null
+    }
+
+    /** Deletes the word (and trailing separator) immediately before the cursor, or active selection whole. */
     fun deleteWordBefore(): Boolean {
+        val selected = getSelectedText()
+        if (!selected.isNullOrEmpty()) {
+            return deleteBackward()
+        }
         val before = getTextBeforeCursor(WORD_SCAN_LENGTH) ?: return false
-        if (before.isEmpty()) return false
-        var index = before.length
-        var count = 0
-        while (index > 0 && before[index - 1].isWhitespace()) {
-            index--
-            count++
-        }
-        while (index > 0 && !before[index - 1].isWhitespace()) {
-            index--
-            count++
-        }
+        val count = GraphemeUtils.precedingWordDeleteLength(before)
         if (count == 0) return false
-        return deleteSurroundingText(count, 0)
+        beginBatchEdit()
+        return try {
+            deleteSurroundingText(count, 0)
+        } finally {
+            endBatchEdit()
+        }
+    }
+
+    /**
+     * Deletes the word immediately before the cursor (or active selection whole) and
+     * returns the exact deleted text for undo history, or `null` if nothing was deleted.
+     */
+    fun deleteWordBeforeWithText(): String? {
+        val selected = getSelectedText()
+        if (!selected.isNullOrEmpty()) {
+            beginBatchEdit()
+            return try {
+                if (deleteBackward()) selected else null
+            } finally {
+                endBatchEdit()
+            }
+        }
+        val before = getTextBeforeCursor(WORD_SCAN_LENGTH) ?: return null
+        val count = GraphemeUtils.precedingWordDeleteLength(before)
+        if (count <= 0) return null
+        val deleted = before.substring(before.length - count)
+        beginBatchEdit()
+        return try {
+            if (deleteSurroundingText(count, 0)) deleted else null
+        } finally {
+            endBatchEdit()
+        }
     }
 
     /** Deletes [leftLength] characters before and [rightLength] characters after the cursor. */
     fun deleteSurroundingText(leftLength: Int, rightLength: Int): Boolean = false
+
+    /** Starts an atomic batch edit on the host editor when supported. */
+    fun beginBatchEdit(): Boolean = false
+
+    /** Ends an atomic batch edit on the host editor when supported. */
+    fun endBatchEdit(): Boolean = false
 
     /** Performs the active editor's Enter action. */
     fun commitEnter(): Boolean
@@ -62,6 +113,9 @@ interface InputTarget {
     /** Returns text immediately before the cursor, or null. */
     fun getTextBeforeCursor(n: Int): String? = null
 
+    /** Returns text immediately after the cursor, or null. */
+    fun getTextAfterCursor(n: Int): String? = null
+
     /** Determines if the current cursor position warrants sentence auto-capitalization. */
     fun shouldAutoCapitalize(): Boolean {
         val text = getTextBeforeCursor(3) ?: return true
@@ -75,6 +129,9 @@ interface InputTarget {
     private companion object {
         /** Characters scanned back when resolving the word before the cursor. */
         const val WORD_SCAN_LENGTH = 64
+
+        /** UTF-16 code units scanned back to capture even multi-person ZWJ / flag-tag emoji. */
+        const val GRAPHEME_SCAN_LENGTH = 32
     }
 }
 
@@ -100,11 +157,55 @@ class InputConnectionTarget(
             // one step instead of deleting a single character before the cursor.
             return conn.commitText("", 1)
         }
+        val before = conn.getTextBeforeCursor(GRAPHEME_SCAN_LENGTH, 0)
+        if (!before.isNullOrEmpty()) {
+            val start = GraphemeUtils.previousGraphemeBoundary(before.toString(), before.length)
+            val unitsToDelete = before.length - start
+            if (unitsToDelete > 0) {
+                conn.beginBatchEdit()
+                return try {
+                    conn.deleteSurroundingText(unitsToDelete, 0)
+                } finally {
+                    conn.endBatchEdit()
+                }
+            }
+        }
         return conn.deleteSurroundingText(1, 0)
+    }
+
+    override fun deleteGraphemeBackwardWithText(): String? {
+        val conn = inputConnection() ?: return null
+        val selected = conn.getSelectedText(0)
+        if (!selected.isNullOrEmpty()) {
+            val text = selected.toString()
+            return if (conn.commitText("", 1)) text else null
+        }
+        val before = conn.getTextBeforeCursor(GRAPHEME_SCAN_LENGTH, 0)
+        if (!before.isNullOrEmpty()) {
+            val text = before.toString()
+            val start = GraphemeUtils.previousGraphemeBoundary(text, text.length)
+            val unitsToDelete = text.length - start
+            if (unitsToDelete > 0) {
+                val deleted = text.substring(start)
+                conn.beginBatchEdit()
+                return try {
+                    if (conn.deleteSurroundingText(unitsToDelete, 0)) deleted else null
+                } finally {
+                    conn.endBatchEdit()
+                }
+            }
+        }
+        return if (conn.deleteSurroundingText(1, 0)) "" else null
     }
 
     override fun deleteSurroundingText(leftLength: Int, rightLength: Int): Boolean =
         inputConnection()?.deleteSurroundingText(leftLength, rightLength) ?: false
+
+    override fun beginBatchEdit(): Boolean =
+        inputConnection()?.beginBatchEdit() ?: false
+
+    override fun endBatchEdit(): Boolean =
+        inputConnection()?.endBatchEdit() ?: false
 
     override fun commitEnter(): Boolean =
         enterAction() || sendText("\n")
@@ -175,6 +276,13 @@ class InputConnectionTarget(
 
     override fun getTextBeforeCursor(n: Int): String? =
         inputConnection()?.getTextBeforeCursor(n, 0)?.toString()
+
+    override fun getTextAfterCursor(n: Int): String? =
+        inputConnection()?.getTextAfterCursor(n, 0)?.toString()
+
+    private companion object {
+        const val GRAPHEME_SCAN_LENGTH = 32
+    }
 }
 
 /** Maps an [EnterAction] to its `EditorInfo` action id (KEY_EVENT has none). */
