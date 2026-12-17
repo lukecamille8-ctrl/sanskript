@@ -1,11 +1,11 @@
-# KEYBOARD OS/SANSKRIPT — DUAL UNIVERSAL LIBRARY MASTER SPECIFICATION
+# KEYBOARD OS — DUAL UNIVERSAL LIBRARY MASTER SPECIFICATION
 
-**Current version: Revision 5 (2026-12-16)**
+**Current version: Revision 6 (2026-12-17)**
 
 **Root-level product and engineering requirement**  
 **Primary libraries:** `Characters & Symbols` and `Visuals & Expressions`  
 **Reference UI:** The supplied Sanskript/Keyboard OS screenshot showing the symbol-library key at the far left of the bottom row and the smiley/emoji key in the bottom row.  
-**Status:** Authoritative root-level implementation specification — Revision 5 supersedes earlier revisions where more specific requirements are added.  
+**Status:** Authoritative root-level implementation specification — Revision 6 supersedes earlier revisions where more specific requirements are added; all prior functional/data requirements remain in force.  
 **Data baseline researched:** Unicode 18.0.0, Unicode Emoji 18.0, CLDR 49 (December 16, 2026). Always verify pinned releases at build/release time.
 
 ---
@@ -47,7 +47,7 @@ The system must never invent a character, mislabel a glyph, silently substitute 
 ## Gate 0 — Read the project before making changes
 
 Before any design, audit, code change, refactor, asset addition or feature implementation:
-most important READ ALL DOTMD FILES IFRST.
+
 1. Recursively discover and read every project `.md` and `.markdown` file, including nested and hidden project documentation.
 2. Read `ICON_SYSTEM_STANDARD.md` and every existing Keyboard OS master feature, architecture, design, input-engine and library specification.
 3. Inspect the actual codebase, current keyboard screenshot, symbol key, emoji key, library-related components, data models, navigation, input insertion and persistence systems.
@@ -3913,3 +3913,1299 @@ Do not create duplicate documents if equivalent project artifacts already exist;
 ---
 
 **END OF REVISION 5 ADDENDUM — ALL EARLIER SPECIFICATIONS REMAIN IN FORCE.**
+
+# REVISION 6 — END-TO-END VISUAL DESIGN, INTERACTION DESIGN, ACCESSIBILITY AND USABILITY STANDARD
+
+**Revision date:** 2026-12-17  
+**Scope:** Both primary libraries — `Characters & Symbols` and `Visuals & Expressions`  
+**Design authority:** Keyboard OS design system + Apple Human Interface Guidelines principles + platform-native keyboard constraints + WCAG 2.2 AA as a practical accessibility baseline  
+**Precedence:** This addendum expands Revision 5. It does not remove, weaken or replace any data, feature, platform, privacy or functional requirement in Sections 0–64. Where a visual decision conflicts with correct keyboard behavior, accessibility, platform policy or an existing product requirement, preserve the higher-priority requirement and document the resolution.
+
+## 65. Revision 6 mission — native-product quality, not visual decoration
+
+The two libraries must feel like one coherent, carefully art-directed Keyboard OS experience. They must be powerful without appearing complicated, compact without becoming cramped, and discoverable without requiring users to memorize hidden gestures.
+
+Apply the quality principles in Apple's Human Interface Guidelines:
+
+- **Clarity:** controls, hierarchy, labels and outcomes must be understandable at a glance.
+- **Consistency:** the same action behaves and looks the same wherever it appears.
+- **Familiarity:** use recognizable patterns for search, tabs, grids, menus, selection, dismissal and insertion.
+- **Feedback:** show that a tap, insertion, favorite, download, search or media action succeeded or failed.
+- **Simplicity:** show the most useful actions first; reveal advanced controls only when relevant.
+- **Preservation of context:** opening or closing a library must not unexpectedly move the host composer, lose the cursor, discard selection or reset browsing state.
+- **Flexibility:** support touch, assistive technology, hardware input and different device sizes.
+- **Accessibility by design:** accessibility must be part of the component and data model, not a last-minute label pass.
+- **Craft:** spacing, typography, icon alignment, animation, loading, empty states and error recovery must all be deliberate.
+
+This is a HIG-informed design standard, **not an instruction to copy Apple's interface, use Liquid Glass everywhere, or make the Android keyboard look like an iOS app**. Retain Keyboard OS's established warm beige/ivory/charcoal design language and restrained coral accent. Use native platform behavior where it improves familiarity. On Apple platforms, respect platform conventions and extension restrictions; on Android, respect IME lifecycle and `InputConnection` behavior.
+
+The best interface is not the one with the most controls visible. It is the one that helps a person find and insert the right item with the fewest understandable actions.
+
+## 66. The two-library product experience — shared foundation, distinct content behavior
+
+### 66.1 Preserve two obvious launch points
+
+The existing keyboard buttons remain the permanent entry points:
+
+- The Symbols key opens `Characters & Symbols`.
+- The Emoji key opens `Visuals & Expressions`.
+
+Do not make users choose between both libraries every time they tap either key. Each button opens its own library immediately. A compact shared two-tab switcher inside the library may let users cross over without closing it.
+
+### 66.2 Shared shell, separate browsing models
+
+Both libraries share:
+
+- Header and navigation behavior.
+- Search field behavior and search affordances.
+- Theme tokens, typography, spacing and icon rules.
+- Recent/favorite/pinned/collection infrastructure where appropriate.
+- Selection feedback and insertion tray patterns.
+- Accessibility semantics and focus management.
+- Error, loading, empty and offline-state conventions.
+- Stable panel geometry and a predictable return-to-keyboard action.
+
+They must **not** be forced into identical grids:
+
+- `Characters & Symbols` is primarily a dense, precise text-character discovery and insertion tool. Use a uniform character grid, compact family previews and detailed metadata only on demand.
+- `Visuals & Expressions` contains different visual media types. Emoji and kaomoji can use dense grids; stickers need preview tiles; GIFs need animated/static previews and a detail/insert step; packs need cover art and pack-level controls.
+
+Do not show media cards in the character grid or render all visual content as tiny glyph tiles.
+
+### 66.3 Preserve the user's context
+
+On opening either library, capture a lightweight session context:
+
+- Active host input connection/editor token where platform APIs permit.
+- Active input type and editor action.
+- Keyboard layout visible immediately before opening.
+- Cursor/selection state only to the extent permitted and needed for safe insertion.
+- Library tab, subcategory, scroll position and search query.
+- Whether a composition tray or preview was open.
+
+On close/back, restore the previous keyboard layout and focus context. Never assume the previous layout was QWERTY. If the host editor loses focus or changes, invalidate stale insertion targets safely and do not insert into the wrong field.
+
+## 67. Visual design direction — Keyboard OS signature applied to both libraries
+
+### 67.1 Design personality
+
+The interface should feel:
+
+- Warm, calm, precise and premium.
+- Soft but not childish.
+- Minimal but not empty.
+- Dense enough for discovery but never crowded.
+- Quiet in its default state, expressive when showing user-selected media.
+- Familiar and functional before decorative.
+
+Retain the Keyboard OS visual identity established by the keyboard reference:
+
+- Warm beige/taupe surface family.
+- Ivory/off-white content surfaces where needed.
+- Charcoal primary text and glyphs.
+- Muted secondary text.
+- Restrained coral for primary accent or selected/active states only where contrast is sufficient.
+- Soft, deliberate corner radii.
+- Limited elevation; avoid heavy shadows and stacked cards.
+
+Do not invent a second design language for the libraries. Both must look like a natural extension of the keyboard.
+
+### 67.2 Use semantic design tokens
+
+Create or reuse centralized tokens. Do not scatter raw color, radius or spacing values across individual components.
+
+Required token families:
+
+- `surface.keyboard` — base library/keyboard surface.
+- `surface.panel` — library content surface.
+- `surface.item` — character tile or media item surface, if a surface is needed.
+- `surface.subtle` — restrained grouped/selected background.
+- `text.primary`, `text.secondary`, `text.tertiary`, `text.disabled`.
+- `icon.primary`, `icon.secondary`, `icon.disabled`.
+- `accent.primary`, `accent.onPrimary`, `accent.subtle`.
+- `state.selected`, `state.focused`, `state.pressed`, `state.error`, `state.success`, `state.offline`.
+- `border.subtle`, `border.focus`, `divider.subtle`.
+- Spacing scale: 4, 8, 12, 16, 20, 24, 32 logical units, adapted to the platform.
+- Radius scale: small controls, tiles, panels and sheets; do not assign an arbitrary radius per component.
+- Elevation scale: flat, floating popup and modal surface only.
+- Motion tokens: short feedback, view transition and media-preview motion.
+
+Token values must be resolved from the existing Keyboard OS design system. The agent must inspect actual current colors and compute contrast; it must not assume the existing coral or ivory pairing is automatically accessible.
+
+### 67.3 Surface hierarchy and visual restraint
+
+Use the fewest surface layers possible:
+
+1. The keyboard/library base surface.
+2. A subtle content grouping only when it clarifies relationships.
+3. A floating contextual popup or modal sheet only when an action requires it.
+
+Do not wrap every character in a separate heavy card. The character grid should feel like one clean field of characters. Use selection backgrounds, separators or subtle grouping only where they improve scanning.
+
+Do not use gradients, glass blur, neon outlines, large shadows, decorative borders or permanent colored badges as a substitute for hierarchy.
+
+### 67.4 Typography system
+
+Use one primary interface type family and a compatible glyph fallback strategy.
+
+- Screen/library title: clear, medium or semibold, not oversized.
+- Section headings: compact and visually subordinate to the library title.
+- Category labels: short, regular/medium, never tiny or low-contrast.
+- Character glyphs: large enough to identify quickly and rendered using a font known to contain the glyph where possible.
+- Metadata: secondary, concise and not needed for basic insertion.
+- Search placeholder: describes what can be searched, not a vague `Search` alone.
+- Buttons: verb-first or outcome-clear labels such as `Insert`, `Add to favorites`, `Copy code point`, `Preview`, `Download`.
+
+Do not use thin font weights for small text. Support system text scaling/Dynamic Type where the platform permits. When a specific symbol font cannot scale naturally, provide an adjustable preview size and preserve readable metadata. The glyph itself must never become unreadably small when the interface text is enlarged.
+
+### 67.5 Iconography
+
+Follow `ICON_SYSTEM_STANDARD.md` without exception:
+
+- One coherent icon family per platform/build.
+- Consistent optical size, stroke/weight, fill behavior and baseline.
+- Use labels for less familiar actions; never rely on an icon alone for a novel action.
+- Use outline/neutral icons for passive toolbar actions and a restrained selected/fill state for active navigation where appropriate.
+- Avoid mixing SF Symbols, Material Symbols, emoji and miscellaneous SVG sets in the same toolbar.
+- Do not use Apple's SF Symbols outside license-permitted Apple-platform contexts. Use the project's approved cross-platform icon family on Android.
+- Decorative icons are hidden from screen readers when their containing control already has a correct accessible name.
+
+## 68. Shared library panel layout — exact hierarchy and behavior
+
+### 68.1 Default panel composition
+
+The panel must fit inside the keyboard's established area as far as platform constraints allow. Use this hierarchy:
+
+```text
+┌─────────────────────────────────────────────┐
+│ [Keyboard/Back]  Library title   [Other tab] │  Header
+├─────────────────────────────────────────────┤
+│ [ Search characters, symbols or expressions ]│  Search
+├─────────────────────────────────────────────┤
+│ [Recent] [Favorites] [Most used] [Collections]│ Quick access (contextual)
+├─────────────────────────────────────────────┤
+│ [Category] [Category] [Category]  [More…]    │ Category filter (where relevant)
+├─────────────────────────────────────────────┤
+│                                             │
+│              Scrollable content             │
+│                                             │
+└─────────────────────────────────────────────┘
+```
+
+This is a logical hierarchy, not a requirement to display every row permanently. In the compact keyboard panel:
+
+- Keep the header and search easy to reach.
+- Show either quick-access shortcuts or category chips based on the current view; do not stack multiple navigation strips if doing so leaves too little content area.
+- On the landing view, show a compact `Quick access` row and a scrollable category section within content.
+- Inside a category, show the category title and its relevant family chips; the global quick-access row may collapse.
+- Keep the content grid as the largest area.
+- Show the insertion tray only when multi-select, composition or queued insertion is active.
+
+Never add a permanent decorative row just to fill space.
+
+### 68.2 Header
+
+The header contains:
+
+- A predictable Back/Keyboard control on the leading side.
+- Current library title, e.g. `Characters & Symbols`.
+- Compact switch to the other primary library, if space permits.
+- Optional Help/More action only if it fits without crowding; otherwise place Help in the overflow menu.
+
+Requirements:
+
+- The header height remains stable between states.
+- The Back/Keyboard control has a clear accessible label and visible hit target.
+- Do not show both a redundant close X and keyboard icon if they do the same thing.
+- When the library is opened from the other keyboard button, reflect that library as selected.
+- Tapping the already selected library tab does not reset its scroll/search state.
+
+### 68.3 Search placement
+
+Search is a clear, always-available primary affordance near the top of each library. It should not be buried inside a category menu.
+
+- Use a standard recognizable search field with magnifying-glass icon, localized hint, clear action and optional voice/dictation affordance only when implemented and permitted.
+- Character search hint: `Search characters, names or code points`.
+- Visual search hint: `Search emoji, stickers, GIFs and reactions`.
+- Preserve current tab scope and communicate it visually/accessibly.
+- Search begins updating as the user types, with a brief debounce suitable for local indexing; local character results should feel immediate.
+- Do not automatically open a second keyboard or launch an external app.
+- If focusing search requires the system keyboard, use an intentional, clearly indicated transition and a one-tap return to the library/IME.
+- Search text stays inside its library scope unless the user explicitly switches scope.
+
+### 68.4 Quick-access navigation
+
+The quick-access destinations must remain distinct:
+
+- `Recent` — chronologically ordered successful insertions/views as defined per content type.
+- `Most Used` — frequency-based, with a documented rolling or lifetime window and privacy-respecting local computation.
+- `Favorites` — explicitly saved by the user.
+- `Pinned` — items or categories deliberately pinned to quick access.
+- `Collections` — user-created named groups.
+
+Do not combine these into one list. Do not label frequency-ranked content `Recent`.
+
+### 68.5 Scroll behavior
+
+- The header and search remain stable while the results area scrolls.
+- Category chips may scroll horizontally; do not make the entire panel horizontally swipe between categories.
+- Main content scrolls vertically.
+- Do not nest multiple same-direction scroll containers unless there is a clear, tested reason.
+- Preserve scroll position when opening and closing a detail view or variant family.
+- When search results change, reset to the top only when the query changes materially; never jump the scroll position while the user is browsing an unchanged result set.
+- Show a subtle edge fade/continuation cue only when helpful; do not hide items behind overlays.
+
+### 68.6 Stable geometry
+
+Opening either library must not cause accidental layout shifts in the host app's composer, text field or surrounding viewport. Within the keyboard itself, preserve stable outer bounds and avoid rows appearing/disappearing in a way that shifts all content unpredictably. If the platform must resize the IME, animate/transition only as the platform allows and restore the previous state reliably.
+
+## 69. Characters & Symbols — detailed visual and interaction specification
+
+### 69.1 Landing view
+
+The landing view must answer immediately: “What can I find here, and how do I insert it?”
+
+Show:
+
+1. Search field.
+2. A compact, optional quick-access strip: Recent, Favorites, Most Used, Collections.
+3. A small set of useful category entry cards or compact section rows (not a giant category wall).
+4. A `Browse all categories` route.
+5. A small `Learn`/Help affordance for first-time or returning users who need it.
+
+Suggested first-use/empty landing content:
+
+- `Find any character` with examples: `π`, `—`, `₦`, `Ω`, `→`.
+- `Browse by type` with common categories: Punctuation, Mathematics, Currency, Greek, Arrows, Accents, Numbers, Scripts.
+- `Recently used` appears after the user inserts items; before then, show a useful starter set, not a blank box.
+
+Do not put every Unicode block on the landing page. The complete data is reached through Browse all, search and related families.
+
+### 69.2 Category navigation
+
+Use a two-level organization at most in the default flow:
+
+- Level 1: approachable categories (Punctuation, Mathematics, Currency, Letters & Scripts, Numbers, Arrows, Shapes, Technical, Music, Units, Braille, Historic, etc.).
+- Level 2: family/block/script subcategories.
+
+For specialist Unicode material that needs deeper hierarchy, use search and a dedicated full-browser/details route rather than endless nested chips.
+
+Category rules:
+
+- Names are plain-language and localized.
+- Category order uses a stable curated default, with user pinning/reordering.
+- Show a clear selected state and current category title.
+- Category chips must be horizontally scrollable and keyboard/screen-reader navigable.
+- Provide `All categories` and a way back to the previous category.
+- Do not require users to know Unicode block names.
+- Expose technical Unicode block/script information in the character detail view.
+
+### 69.3 Character grid
+
+The default character grid should be a clean, calm and highly scannable grid.
+
+- Use adaptive columns based on available width and minimum touch target requirements.
+- On a typical phone-width keyboard panel, begin with a 6-column layout if that is what allows the target size and spacing to be met; increase/decrease responsively rather than hardcoding the column count.
+- Give each character a generous interaction area even when the glyph is visually small.
+- The glyph is centered optically, not merely positioned by its font box.
+- Do not add a heavy card border around every cell.
+- Use subtle selected/pressed/focused states.
+- Keep the grid baseline consistent across Latin, Greek, symbols, combining marks and fallback fonts.
+- For visually wide/combining sequences, use a preview container that does not clip marks.
+- For inaccessible/invisible control characters, do not display a blank cell. Use a clearly identified placeholder such as `ZWJ` or `No-break space`, with a details explanation and a safe insertion warning.
+- Provide a short accessible name, not just the glyph.
+
+### 69.4 Character tile content hierarchy
+
+Default tile:
+
+- Primary: glyph.
+- Secondary label: omitted for familiar/common glyphs when the grid is compact; available on detail or accessibility label.
+- Do not place code points, long names or multiple badges on every tile.
+
+Search-result tile/list:
+
+- Glyph preview.
+- Primary human-readable name.
+- Short category/script label.
+- Optional tiny code point if it materially helps distinguish similar matches.
+
+Character detail:
+
+- Large preview.
+- Official Unicode name where available.
+- Common/localized name or annotation.
+- Code point(s) and sequence length.
+- Script/block/category.
+- Unicode version and status.
+- Font/rendering warning if necessary.
+- Related family variants.
+- Actions: Insert, Add to Favorites, Copy, Copy code point, Copy escaped form, Show related variants, Details.
+
+Never overwhelm the normal grid with detail metadata.
+
+### 69.5 Character insertion feedback
+
+On tap:
+
+- Insert the exact selected sequence once.
+- Do not silently normalize, replace or alter a semantically distinct character.
+- Keep the library open by default so users can insert several characters in succession.
+- Give restrained, immediate feedback (brief pressed/selected state and optional haptic if enabled).
+- Provide a small, non-blocking `Inserted` confirmation where useful; it must not obscure the next character or keyboard controls.
+- Offer Undo only if the operation can be reversed safely by the keyboard's own edit history.
+- Preserve cursor placement and host editor state.
+- Do not automatically submit/send the message.
+
+Provide an easily discoverable `Return to keyboard` control. A user preference may optionally return to the typing layout after a successful insertion, but the default must favor multiple insertions without repeated reopening.
+
+### 69.6 Multi-character sequence tray
+
+The tray appears only when the user activates sequence-building or multi-select mode.
+
+- Display chosen characters in insertion order.
+- Allow removing one item, moving/reordering items, clearing all, previewing and inserting.
+- Clearly show whether the tray contains one character or a multi-code-point sequence.
+- Show cursor/insertion position only when it can be known safely.
+- Prevent accidental loss if the user switches category or closes the library; offer a quiet confirmation or preserve a draft where safe.
+- Provide `Insert` and `Clear` as clearly labeled actions.
+- Do not display an empty tray permanently.
+
+### 69.7 Contextual variants and family popups
+
+The long-press system from Revision 4/5 is mandatory across eligible character tiles.
+
+- Tap inserts the primary character.
+- Long-press reveals the most relevant variants/related forms.
+- Place the popup above or offset from the finger so the finger does not obscure the glyphs.
+- Show a clear preview of the currently highlighted item.
+- Allow tap selection and optional press-drag-release selection.
+- Keep the popup compact; expose `More` to open the full family browser.
+- If there are many variants, provide a horizontal scroller within the popup or open More; never shrink all glyphs until they are unreadable.
+- Distinguish `true variants` (same character's locale/style/diacritic/compatibility forms where applicable) from `related symbols` (similar purpose, different semantics).
+- Never imply that hyphen, en dash, em dash and mathematical minus are interchangeable.
+- Include a non-gesture way to reach the same alternatives (accessible More/Variants button or details action).
+- At screen edges, reposition the popup so it remains entirely visible.
+- Close on outside tap, Back/Escape or successful selection, without accidental insertion on dismissal.
+
+### 69.8 Character details and specialist tools
+
+A detail sheet or subview should provide advanced information without turning the default grid into a technical dashboard.
+
+Potential actions, shown only when applicable:
+
+- Copy character.
+- Copy Unicode code point(s).
+- Copy UTF-8/UTF-16 representation.
+- Copy HTML/XML entity.
+- Copy JavaScript, Kotlin, Swift, Python or CSS escape form when a valid representation exists.
+- Inspect normalized form and combining sequence.
+- Compare visually similar characters.
+- View related variants/family.
+- Add to custom collection.
+- Pin to quick access.
+- Report missing/incorrect metadata.
+
+Clearly distinguish Unicode scalar values, grapheme clusters, code points and UTF-8/UTF-16 encodings. Do not present them as the same concept.
+
+## 70. Visuals & Expressions — detailed visual and interaction specification
+
+### 70.1 First-use landing view
+
+When the user first taps the Emoji key, open `Visuals & Expressions` and offer its own concise first-use introduction. Do not assume that completing Characters & Symbols onboarding teaches the visual library.
+
+Suggested welcome:
+
+**Title:** `Visuals & Expressions`
+
+**Subtitle:** `Say more with emoji, kaomojis, stickers and GIFs.`
+
+Core tour steps:
+
+1. `Browse emoji` — explain categories and search.
+2. `Personalize emoji` — demonstrate skin tone and valid person/hand variants.
+3. `Express with text` — show kaomojis and text emoticons.
+4. `Use visual media` — explain stickers, GIFs, favorites and the difference between local and online content.
+
+Include Start tour, Explore on my own and Skip. Save/resume/replay state separately from Characters & Symbols onboarding. Do not request photo/media/network permissions during onboarding. Request permissions only at the moment the user chooses a feature that needs them, and only through the narrowest supported platform picker/API.
+
+### 70.2 Visual library navigation
+
+Use the same shared header and search architecture. Within Visuals & Expressions, use clear subcategory filters, for example:
+
+- Emoji
+- Kaomojis
+- Text emoticons
+- Stickers
+- GIFs
+- Reactions / image expressions
+- My items / My packs
+
+These are subcategories under Visuals & Expressions, not third-level primary libraries. Keep labels visible when space allows; use an overflow or horizontally scrollable filter only when needed. Do not replace clear labels with unfamiliar icons.
+
+### 70.3 Emoji browsing grid
+
+- Show a compact but comfortable adaptive grid.
+- Use glyph sizes large enough to recognize facial expression and small details.
+- Use stable cell positions so the grid does not jump as recent items change.
+- Do not make emoji touch targets smaller than accessibility requirements just to fit more columns.
+- Show the active category title or recognizable section state.
+- Categories can be reached by chips, a category strip or accessible section list; do not require swipe-only navigation.
+- Include `Recently used`, `Most used`, `Favorites` and `Frequently used` only as distinct, well-defined concepts.
+- Include `Recently added` when release metadata is available.
+- Do not permanently reserve a tall row for every recency/favorites category.
+
+### 70.4 Emoji variant and skin-tone interaction
+
+- Long-press an emoji with supported variations to reveal valid variants.
+- Show the neutral/default form and available skin-tone variants, gender/profession/hair options and sequence variants only when the Unicode data defines them.
+- Use the user's global preferred skin tone as a suggested/default choice, not an irreversible override.
+- Allow per-emoji override and explicit reset to default.
+- For multi-person/family/couple sequences, present only valid standardized combinations available in the pinned emoji release; do not generate arbitrary invalid ZWJ sequences.
+- Make variants reachable through a non-gesture action for assistive technologies.
+- The popup must not be hidden under the finger and must show the highlighted result clearly.
+- Do not apply a skin tone to emoji that do not support one.
+- Never alter an emoji sequence after insertion.
+
+### 70.5 Kaomoji and text emoticon browsing
+
+Kaomojis are multi-character text sequences and must be treated as text, not image media.
+
+- Use a list/grid with a readable full preview; do not crop their long punctuation sequences.
+- Show a short emotion/action label, e.g. `Happy`, `Shrug`, `Apology`, `Confused`, `Excited`.
+- Tap inserts the complete sequence as one operation where supported.
+- Long-press offers Copy, Favorite, Add to collection and Details.
+- Provide horizontal overflow handling and scalable text.
+- Preserve spaces, punctuation, combining marks and order exactly.
+- Provide categories by emotion, action, animal, celebration, apology, affection, surprise and other useful themes.
+- Allow users to submit custom kaomoji/text emoticon collections locally.
+
+### 70.6 Sticker browsing
+
+Sticker results need a visual-first experience:
+
+- Use consistent thumbnail aspect ratios or deliberate masonry only if it remains stable and accessible.
+- Provide pack cover, pack name, creator/provider and licensing/attribution metadata where required.
+- Distinguish installed/downloaded packs from online discoverable packs.
+- Show a preview before insertion when the action may be ambiguous or when a pack item is large/animated.
+- Provide Add pack, Remove pack, Favorite, Download, Share (where supported), and Report content actions.
+- Avoid auto-downloading an entire pack on a preview tap.
+- Support pack-level recents and favorites.
+- Provide content placeholders and image loading states without layout jumping.
+- Use a clear no-preview fallback when a sticker cannot be rendered.
+
+### 70.7 GIF and animated-media browsing
+
+- Show a static thumbnail or paused first frame in the scrolling grid by default, unless a deliberate autoplay preference is enabled.
+- If autoplay is enabled, animate only visible items, pause offscreen items and pause when the panel is backgrounded.
+- Honor Reduce Motion and Data Saver; provide an option to disable auto-play.
+- Never autoplay audio.
+- Show a preview/detail surface before inserting a GIF where appropriate.
+- Show duration, dimensions and file size when useful and known.
+- Provide a clear `Insert GIF` action; do not automatically send/submit the host message.
+- Show provider attribution and required labels.
+- Handle provider rate limits, API outages, no results, removed content, moderation blocks and unavailable media gracefully.
+- Cache thumbnails separately from original media and enforce storage limits.
+- Do not prefetch full-resolution media for every result.
+
+### 70.8 Reaction images and user-created content
+
+- Clearly distinguish static reaction images, stickers and animated GIFs.
+- Support user-owned/imported images through the OS photo picker or document picker where available.
+- Do not request broad photo-library permission when a system picker can provide the chosen item.
+- Add crop, transparent-background/outline tools and text overlay only when actually supported.
+- Preserve original user files unless the user explicitly chooses a transformation.
+- Allow personal packs, pack covers, names, reorder, export and deletion.
+- Make licensing and provenance visible for provider content; do not imply that an internet image is free to reuse.
+
+### 70.9 Visual media insertion behavior
+
+- Emoji tap inserts immediately and leaves the library open for additional choices by default.
+- Kaomoji tap inserts the complete text sequence and leaves the library open.
+- Sticker tap inserts only when the host editor supports rich content and the action is clear; otherwise open a preview with an explicit `Insert`/`Copy`/`Share` fallback.
+- GIF tap opens a preview or selection state; a clear `Insert GIF` action commits it when supported.
+- Never auto-send, submit, post or publish media.
+- When a host field does not support rich-content insertion, explain the limitation and offer only safe supported actions such as copy/share/save. Do not claim successful insertion.
+- Keep the host app and text field focused whenever the platform permits.
+
+## 71. Search experience — one consistent model, content-aware results
+
+### 71.1 Search must be the fastest route to a known item
+
+Search is a first-class feature in both libraries.
+
+Characters & Symbols search should support:
+
+- Actual glyph pasted into the field.
+- Official Unicode name and aliases.
+- Common words and meanings.
+- Localized CLDR annotations.
+- Script, language, block and category names.
+- Code point formats such as `U+03A9`, `03A9`, `0x03A9` and supported programming escapes.
+- Common typing terms, e.g. `long dash`, `bullet point`, `degree`, `naira`, `Greek omega`, `superscript two`.
+- Related-family and semantic tags.
+- Exact sequence search where applicable.
+
+Visuals & Expressions search should support:
+
+- Emoji names/keywords/emotions.
+- Natural-language intent such as `laughing`, `facepalm`, `celebration`, `thank you`.
+- Kaomoji emotion/action labels.
+- Sticker/GIF metadata and provider search.
+- Language-localized synonyms.
+- Search by pasted emoji or text emoticon where feasible.
+
+### 71.2 Search layout
+
+- Search field is visually obvious and remains in a stable location.
+- It has a leading search icon, helpful placeholder, clear button when nonempty and a visible active scope.
+- Search focus is visibly indicated.
+- Suggestions appear only when helpful; do not fill the screen with suggestions after every keystroke.
+- Recent searches are local by default and removable individually/clearable.
+- Search filters/scopes are optional and plainly labeled.
+- Search results are grouped only where grouping improves understanding; avoid many section headers that push results below the fold.
+
+### 71.3 Search ranking
+
+Rank results in a transparent and testable order:
+
+1. Exact glyph/code point/name match.
+2. Exact localized alias or common-name match.
+3. Strong semantic/name match.
+4. User's favorites/pinned items when genuinely relevant.
+5. Frequently used items only as a tie-breaker, not to bury exact matches.
+6. Related variants and broader suggestions.
+
+Do not allow personalization to override an exact match.
+
+### 71.4 Search feedback and recovery
+
+- Search updates progressively and quickly for local data.
+- Show loading state only when necessary; never show an endless spinner for a local index.
+- Show the exact query scope (e.g. `Emoji`, `Stickers`, `All characters`).
+- Highlight matching name terms where useful.
+- Offer corrections for obvious typos, but preserve the original query.
+- No-results state says `No matches found` and offers clear next steps: check spelling, search a related term, browse categories, paste a glyph, broaden to a related collection.
+- If remote visual search is unavailable, local emoji/kaomoji/installed sticker results remain available.
+- If offline, show a concise offline status and keep local results searchable.
+- Do not turn provider errors into empty-result states; distinguish `no results` from `service unavailable`.
+
+## 72. Interaction design — touch, long-press, selection and dismissal
+
+### 72.1 Gesture hierarchy
+
+Use gestures to speed up known tasks, never as the only way to reach core functionality.
+
+- Tap: select/insert/open the obvious item action.
+- Long-press: reveal contextually relevant variants/actions.
+- Drag within a variant popup: preview/select only where supported and safe.
+- Scroll: browse content.
+- Swipe: may dismiss a detail sheet only when it does not conflict with scrolling or accessibility navigation.
+- Pinch/zoom: optional for detailed visual previews only; never required.
+
+Do not overload a single gesture with conflicting meanings.
+
+### 72.2 Long-press timing and cancellation
+
+- Reuse the keyboard's centralized gesture recognizer and configured threshold.
+- Use a movement tolerance to distinguish scroll from long-press.
+- Cancel the popup when scrolling begins or the pointer moves outside the allowed gesture zone before activation.
+- Avoid opening popups during rapid tapping.
+- Ensure long-press release without selection cancels safely.
+- Do not insert the original character and an alternative together accidentally.
+- Make thresholds configurable within a sensible supported range, but use a consistent default across all character/media tiles.
+
+### 72.3 Finger occlusion and popup geometry
+
+- Never place the selected glyph directly under the finger.
+- Offset the popup above and slightly away from the touch point, then clamp it within visible bounds.
+- Anchor the popup to the source tile so its relationship remains clear.
+- Use a preview/highlight that remains visible while dragging.
+- In narrow layouts, use a horizontal strip or small sheet; do not create a popup so wide that it clips.
+- If the source tile is near the top edge, place the popup below or in the safest available area.
+- Ensure the popup is above the active content but does not cover the search field or navigation controls unnecessarily.
+
+### 72.4 Accessible alternatives to gestures
+
+Every action available through long-press must have an alternative:
+
+- A visible More/Variants control in item details or search results.
+- An accessibility custom action for compatible screen readers.
+- A focusable overflow/variant button when appropriate.
+- Hardware keyboard context action where supported.
+
+Do not make a user discover long-press by accident.
+
+### 72.5 Press feedback
+
+- Provide a restrained pressed state immediately.
+- Provide selection feedback when a variant changes.
+- Haptic feedback is optional, user-configurable and must honor platform settings.
+- Never use sound as the only feedback.
+- Avoid repeated strong vibration while scrolling or navigating a grid.
+
+### 72.6 Dismissal and back behavior
+
+Use a predictable navigation stack:
+
+1. Close an open variant popup/detail/preview.
+2. Return from a subcategory to its parent category.
+3. Return from search results to the prior browse state while retaining the query when useful.
+4. Switch/close the library and restore the previous keyboard layout.
+
+Back/Escape must never accidentally insert or delete content. Tapping outside a transient popup may dismiss it; tapping outside a persistent library panel must not silently discard a multi-character tray or creator draft.
+
+## 73. Insertion, previews and state feedback
+
+### 73.1 The insertion contract
+
+Every item must have a clearly defined action type:
+
+- Text character/sequence: commit exact text.
+- Emoji: commit exact emoji sequence.
+- Kaomoji/text emoticon: commit exact multi-character text.
+- Sticker/GIF: commit rich content only when supported by the host/platform; otherwise offer explicit fallback.
+- Image/reaction image: use the supported rich-content or sharing path.
+
+Do not treat all items as identical strings or all media as immediately insertable.
+
+### 73.2 Success feedback
+
+Success should be clear but quiet:
+
+- Brief selected/pressed feedback.
+- Optional subtle haptic.
+- Short confirmation for longer operations, downloads or pack installations.
+- No blocking modal after every character.
+- Undo affordance only when a safe undo record exists.
+
+### 73.3 Failure feedback
+
+When insertion fails:
+
+- Do not pretend the item was inserted.
+- Keep the current selection/preview where possible.
+- Explain the failure in plain language.
+- Offer a supported recovery (retry, copy text, save locally, share externally, return to keyboard).
+- Do not expose stack traces or provider/API error codes to end users.
+
+### 73.4 Multi-item insertion
+
+Allow sequence selection for Characters & Symbols and optionally multi-select emoji where the host input supports plain text. Use an insertion tray only when the user explicitly enters multi-select/composition mode. Do not silently concatenate media items or send a multi-item message.
+
+### 73.5 Editing safety
+
+- Preserve cursor and selection where host APIs allow.
+- Do not read surrounding host text merely to personalize library results unless a separately documented, consented feature requires it.
+- Do not insert into a stale editor after focus changes.
+- Commit a selected sequence as one logical operation where possible, so keyboard Undo can reverse the complete action.
+- Keep the library open after text/emoji insertion by default for repeated use.
+
+## 74. Accessibility — mandatory design and engineering criteria
+
+Accessibility is a release gate, not an optional enhancement.
+
+### 74.1 Touch target and spacing
+
+- Android controls: target at least 48 × 48 dp where feasible, following Android accessibility guidance.
+- iOS/iPadOS controls: target at least 44 × 44 pt where applicable to platform guidance.
+- If a dense grid needs visually smaller glyphs, enlarge the hit region without overlapping neighboring actions.
+- Where physical constraints prevent the recommended dimensions, add generous spacing, alternate interaction, accessible focus and real-device testing; document the exception.
+- Do not make variants, favorite buttons or close controls tiny merely to fit more on screen.
+
+### 74.2 Contrast and non-color cues
+
+- Meet WCAG 2.2 AA text contrast: 4.5:1 for normal text and 3:1 for qualifying large text.
+- Important non-text UI components and focus indicators should meet at least 3:1 against adjacent colors where WCAG criteria apply.
+- Never indicate selected/favorite/disabled/downloaded state by color alone; use shape, checkmark, label or semantic state as well.
+- Test the real warm beige/ivory/coral palette; do not assume it passes contrast.
+- Support high-contrast/system contrast settings where available.
+
+### 74.3 Screen readers
+
+Every interactive control must expose:
+
+- A concise, localized accessible name.
+- Correct role (button, tab, search field, grid item, checkbox, switch, etc.).
+- State (selected, checked, disabled, expanded, loading) when relevant.
+- A useful action/result description without redundant wording.
+
+Character tile announcement example:
+
+`Em dash. Punctuation. Double-tap to insert. Custom actions: variants, details, favorite.`
+
+Emoji tile announcement example:
+
+`Smiling face with hearts. Emoji. Double-tap to insert. Custom action: skin-tone and sequence variants.`
+
+Do not announce meaningless glyph descriptions such as `black squiggly line` when a reliable Unicode/CLDR name exists. When names are unavailable, provide a helpful fallback and code point in details.
+
+- Do not label each decorative icon if the containing control already has a clear name.
+- Avoid announcing every grid cell's decorative metadata.
+- Maintain logical focus order: header, search, quick access, category controls, results, contextual actions, insertion tray.
+- After insertion, do not unexpectedly send focus back to the host app unless the user chooses Return to keyboard.
+- When a popup opens, announce its title/context and the number/role of options where possible.
+- When a result grid updates, announce result count or a concise status—not every result automatically.
+
+### 74.4 Motor accessibility
+
+- Support switch access and sequential focus through all categories, grid items, search and actions.
+- Provide a tap/non-drag alternative to press-drag-release variant selection.
+- Avoid requiring double-tap timing, precise swipes or multiple simultaneous fingers.
+- Make drag/slide selection optional.
+- Support adjustable long-press thresholds and disable-gesture preferences.
+- Make controls forgiving without triggering adjacent actions.
+- Provide a clear Back/Close/Return-to-keyboard target.
+
+### 74.5 Cognitive accessibility
+
+- Use familiar category names and plain language.
+- Use one primary action per surface where possible.
+- Keep labels stable; avoid clever, ambiguous names.
+- Explain technical terms in character details, not on every tile.
+- Keep navigation depth shallow.
+- Do not rely on memory of hidden gestures.
+- Show current location and selected tab.
+- Make destructive actions reversible or confirm only when truly necessary.
+- Avoid surprise navigation after insertion.
+- Use consistent placements for search, back, close, favorite and more.
+
+### 74.6 Low vision, larger text and display adaptation
+
+- Support platform text scaling/Dynamic Type where possible.
+- Prevent clipped labels, cropped variant popups, hidden actions or overlap.
+- Keep glyph previews readable at larger settings.
+- Offer a `Comfortable` density mode when the platform scale alone cannot meet the user's preference.
+- Do not simply scale the entire panel until the grid becomes unusable; reflow columns and scroll instead.
+- Support display zoom, magnification and increased contrast.
+
+### 74.7 Hearing and sensory accessibility
+
+- No essential state is communicated only by sound or haptic.
+- Sounds are off by default for library browsing.
+- Haptics are subtle and optional.
+- Honor system haptic/sound settings where accessible.
+- Provide a reduced-sensory option that disables optional animation, sound and vibration.
+
+### 74.8 Reduced motion and flashing
+
+- Respect system Reduce Motion / animation preferences.
+- Replace large slides, zooms and parallax with simple fades or no motion.
+- Avoid repeated bouncing/pulsing decoration.
+- Never flash content rapidly.
+- Do not autoplay animated media when reduced motion is enabled unless the user explicitly starts playback.
+- Ensure animation is never the only way to reveal selected state or feedback.
+
+### 74.9 RTL and localization
+
+- Mirror navigation/layout direction where appropriate for RTL languages.
+- Do not mirror the actual Unicode glyph, mathematical meaning, brackets, arrows or content sequence incorrectly.
+- Use locale-aware names, sorting and search aliases.
+- Handle bidirectional text in mixed-script search results and character details.
+- Keep code points and technical representations directionally isolated so RTL rendering does not reorder them.
+- Support localized date/time/number metadata where displayed.
+- Avoid concatenating localized fragments that break grammar.
+
+### 74.10 Accessibility testing
+
+Test at minimum with:
+
+- TalkBack and VoiceOver (where platform-supported).
+- Switch Access / Switch Control.
+- Voice Access / Voice Control.
+- Largest supported text settings.
+- High contrast/increased contrast.
+- Color vision simulation.
+- Reduced motion.
+- RTL locale.
+- One-handed use and reachability.
+- External hardware keyboard navigation.
+
+Automated scans are helpful but do not replace hands-on assistive-technology tests.
+
+## 75. Motion, feedback and micro-interactions
+
+### 75.1 Purposeful motion only
+
+Motion must explain hierarchy, action and state, not decorate every tile.
+
+Suggested behavior:
+
+- Library open: short transition anchored to the key where possible, or simple fade/slide consistent with platform behavior.
+- Tab switch: short crossfade or restrained horizontal transition; keep shell stable.
+- Category switch: content changes with no unnecessary full-panel movement.
+- Character press: subtle scale/opacity or surface response.
+- Long-press popup: concise scale/fade from the source tile, positioned away from the finger.
+- Detail/preview: shallow sheet transition; do not use exaggerated spring/bounce.
+- Favorite: small check/fill transition.
+- Download: clear progress and completion state.
+
+As a starting guideline, keep micro-interactions around 100–180 ms and larger transitions around 160–240 ms, then tune by device performance and actual usability. These are project targets, not universal platform rules. Use platform motion APIs/curves where appropriate.
+
+### 75.2 Motion constraints
+
+- Follow the user's gesture direction where possible.
+- Avoid animating the whole library if only a small region changes.
+- Avoid layout reflow animations that move the user's target under their finger.
+- Avoid large blur/scale effects and layered parallax in a compact keyboard surface.
+- Honor Reduce Motion.
+- Keep transitions interruptible and state-safe.
+
+### 75.3 Feedback consistency
+
+Every operation must communicate one of: active, selected, inserted, saved, loading, downloaded, unavailable, failed or cancelled. Use visual feedback plus optional haptic; never depend only on color or vibration.
+
+## 76. Responsive design, device configurations and keyboard stability
+
+### 76.1 Adaptive width and height
+
+The libraries must function on:
+
+- Narrow phones.
+- Standard phones.
+- Large phones.
+- Foldables.
+- Tablets where keyboard width differs.
+- Portrait and landscape.
+- Different display density and font scaling.
+- Split-screen/multi-window where applicable.
+
+Do not hardcode screenshot pixels. Use density-independent layout constraints, insets, safe areas and measured available space.
+
+### 76.2 Compact and comfortable density
+
+Provide two clear density preferences:
+
+- `Compact`: more results visible, still respects minimum interactive targets and readability.
+- `Comfortable`: more breathing room, larger targets and clearer labels.
+
+Default should be the best balanced mode for the actual device width and keyboard height. Do not let Compact bypass accessibility minimums.
+
+### 76.3 Landscape and narrow-height behavior
+
+- Reduce nonessential landing content, not touch target size.
+- Allow category chips to scroll.
+- Keep search reachable.
+- Reduce visible metadata before reducing glyph legibility.
+- Preserve current selection/scroll state.
+- Ensure the insertion tray can collapse.
+- Avoid forcing a new full-screen activity solely to fit the grid unless a platform-specific design requires it.
+
+### 76.4 Tablet and large-screen behavior
+
+When space is abundant:
+
+- Increase the number of columns rather than enlarging every glyph excessively.
+- Use optional category sidebar/rail and content grid only when the available size justifies it.
+- Keep the two main libraries as the only top-level destinations.
+- Avoid leaving content stretched edge-to-edge with long, unreadable rows.
+- Preserve touch target size and visual rhythm.
+
+### 76.5 No layout jumps
+
+The UI must not jump because:
+
+- Search suggestion rows appear/disappear.
+- Recent items change.
+- A GIF thumbnail loads.
+- A category has no icon.
+- A font fallback is triggered.
+- A new result is inserted at the top.
+- A media provider returns a different image ratio.
+
+Reserve predictable space, use stable item sizes and use appropriate placeholders.
+
+## 77. Complete UI state matrix
+
+Every major view must define and implement the following states. Do not leave any view with a blank surface or infinite loading indicator.
+
+### 77.1 Shared states
+
+- First open / onboarding.
+- Returning user.
+- Loading.
+- Content ready.
+- Search active.
+- No results.
+- Offline.
+- Provider unavailable.
+- Permission not yet requested.
+- Permission denied.
+- Permission permanently denied/restricted.
+- Unsupported host/editor.
+- Insertion success.
+- Insertion failure.
+- Empty favorites.
+- Empty recents.
+- Empty collections.
+- Error/retry.
+- Accessibility focus.
+- Reduced motion.
+- Large text.
+- RTL.
+
+### 77.2 Empty-state copy and action
+
+Examples:
+
+- Empty Recent: `Your recently inserted items will appear here.`
+- Empty Favorites: `Save characters or expressions to reach them quickly.`
+- Empty collection: `Add items to this collection as you browse.`
+- No character results: `No matching characters. Try a name, symbol, script or code point.`
+- No GIF results: `No GIFs found. Try another phrase or browse reactions.`
+- Offline media: `Online media isn't available offline. Emoji, kaomojis and saved packs are still available.`
+- Missing glyph: `This character may not be supported by the current font or app.`
+
+Each empty/error state should include one relevant recovery action, not a row of unrelated buttons.
+
+### 77.3 Loading states
+
+- Show content immediately when local data is available.
+- Use skeleton placeholders only when layout is known and the wait is noticeable.
+- Use determinate progress only when progress can be measured.
+- Do not use a spinner for fast local category changes.
+- Avoid infinite shimmer; honor reduced motion.
+- Keep the user able to close/return while remote media loads.
+
+### 77.4 Error and retry states
+
+Separate:
+
+- No matching results.
+- Network unavailable.
+- Provider rate-limited.
+- Provider rejected/unavailable.
+- Asset failed to download.
+- Asset format unsupported.
+- Host editor cannot accept rich content.
+- Character glyph not rendered by current font.
+
+State the issue plainly, preserve user input/search and offer a targeted recovery.
+
+## 78. Privacy, permissions and user trust in the interface
+
+- No account is required for core character browsing or local emoji browsing.
+- Do not read host text, message contents or clipboard contents to populate library recommendations.
+- Search queries inside the library are local by default for Characters & Symbols and local emoji/kaomoji.
+- Remote media queries go only to the selected provider under disclosed terms; provide privacy information and clear provider attribution.
+- Do not collect typed host text or the actual symbols/emoji inserted for analytics by default.
+- Do not upload personal sticker images or packs without explicit user action.
+- Use the OS photo picker/document picker instead of requesting broad photo access when possible.
+- Ask for network/media permission only at the moment it is necessary; explain the benefit before the system prompt if the platform supports a rationale.
+- Make permissions optional when a useful local experience remains possible.
+- Provide clear controls to clear search history, recents, downloaded media, favorites and user content.
+- Cloud sync must be opt-in, describe what is synchronized and offer local-only mode.
+- Password/secure fields must not expose the library's personalized content in a way that leaks private data; honor host/editor restrictions.
+- Provider content must be moderated/safety-filtered where required by the provider contract and product policy.
+
+## 79. Settings and personalization — simple defaults, depth on demand
+
+Expose library-specific settings without overwhelming ordinary users.
+
+Recommended groups:
+
+### Appearance and density
+- Compact / Comfortable density.
+- Follow system appearance (default).
+- Existing Keyboard OS theme options where supported.
+- Character preview size.
+- Optional category label visibility.
+
+### Interaction
+- Long-press enable/disable.
+- Long-press sensitivity within tested limits.
+- Popup placement/size where needed.
+- Slide-to-select enable/disable.
+- Haptic feedback.
+- Keep library open after insertion / return to keyboard preference.
+
+### Discovery
+- Show Recent.
+- Show Most Used.
+- Show Favorites/pinned quick access.
+- Manage category order.
+- Manage custom collections.
+- Replay onboarding.
+- Contextual tips on/off.
+
+### Emoji and media
+- Default skin tone.
+- Per-emoji variant overrides/reset.
+- Autoplay GIFs on/off.
+- Reduce data usage.
+- Media cache limit/clear cache.
+- Download on Wi-Fi only where applicable.
+- Manage installed sticker packs.
+
+### Privacy and data
+- Clear recent searches.
+- Clear recents.
+- Clear Most Used history.
+- Export/import personal collections.
+- Local-only vs opt-in sync.
+- Privacy and provider information.
+
+Do not expose every advanced preference as an on-screen toggle. Use plain-language grouped settings and safe defaults.
+
+## 80. Platform-specific implementation and HIG interpretation
+
+### 80.1 Apple HIG principles
+
+Use Apple's HIG as a design-quality reference for hierarchy, layout, accessibility, typography, search, menus, context menus, motion, system appearance and feedback. Do not imitate Apple's branded assets or use proprietary SF Symbols outside permitted platform terms.
+
+Key implications:
+
+- Prioritize the most important content and actions.
+- Use progressive disclosure for large catalogues.
+- Search should be easy to find, update quickly and offer relevant suggestions/filters.
+- Context menus should contain relevant actions, not become a dumping ground for every advanced feature.
+- Use consistent menu grouping and label verbs clearly.
+- Motion should be purposeful, brief and respect Reduce Motion.
+- Dark Mode should use a designed dark palette with adequate contrast, not simply invert colors.
+- Layout adapts to screen size, orientation, safe areas, reading direction and text scaling.
+- Typography remains readable and hierarchy persists at larger accessibility sizes.
+- The custom keyboard must respect extension constraints and keep common keyboard behaviors familiar.
+
+### 80.2 Android IME behavior
+
+- Implement the library in the actual `InputMethodService`/IME view and preserve the active `InputConnection` where possible.
+- Respect editor input type, IME options, composing text and field restrictions.
+- Preserve the keyboard surface lifecycle; do not assume an ordinary activity can be launched without losing context.
+- Avoid requiring network access or full-access permissions for offline character browsing.
+- Use TalkBack semantics and at least 48dp touch targets where feasible.
+- Ensure rich media insertion uses supported input-content APIs and check host support before showing Insert as available.
+
+### 80.3 iOS custom keyboard behavior
+
+- Respect the custom keyboard extension's height, host editor and system restrictions.
+- Verify behavior with and without Full Access; do not assume network, shared storage or rich-content capabilities are always available.
+- Keep the in-keyboard interface focused and lightweight.
+- Put extensive settings and complex media creation in the containing Keyboard OS app where extension constraints make them inappropriate.
+- Use the supported text document proxy and keyboard extension APIs; do not promise unsupported host-app control.
+- Test security-sensitive/secure input fields and platform keyboard switching.
+
+### 80.4 Cross-platform parity
+
+The product capability model is shared, but the presentation and implementation may differ by platform. Maintain the same conceptual features, names and data model while following platform-native constraints. A feature unsupported on one platform must be visibly labeled as unavailable or supported through an alternative; never silently pretend parity.
+
+## 81. UI component inventory and design ownership
+
+Build/reuse shared components rather than hand-styling each screen.
+
+Required component concepts:
+
+- `LibraryShell`
+- `LibraryHeader`
+- `LibrarySwitcher`
+- `LibrarySearchField`
+- `QuickAccessBar`
+- `CategoryChipRow`
+- `CategorySection`
+- `AdaptiveCharacterGrid`
+- `CharacterTile`
+- `CharacterVariantPopup`
+- `CharacterDetailSheet`
+- `CharacterSequenceTray`
+- `EmojiGrid`
+- `EmojiVariantPicker`
+- `KaomojiTile`
+- `StickerGridTile`
+- `StickerPackHeader`
+- `GifPreviewTile`
+- `MediaPreviewSheet`
+- `FavoriteControl`
+- `CollectionPicker`
+- `InsertionFeedback`
+- `EmptyState`
+- `OfflineState`
+- `ProviderErrorState`
+- `LibraryHelpEntry`
+- `OnboardingHost`
+
+Component names may differ to match project conventions. The important requirement is shared visual logic, consistent semantics and a clear source of truth for state.
+
+Each component must document:
+
+- Purpose and allowed contexts.
+- Inputs/state.
+- Interaction behavior.
+- Accessibility role/name/state.
+- Loading/empty/error states.
+- Responsive behavior.
+- Theme tokens.
+- Test coverage.
+
+## 82. Design verification and usability research gates
+
+### 82.1 Mandatory screenshot set
+
+Capture the actual application (not a design mockup only) at minimum:
+
+1. Characters & Symbols first-open welcome.
+2. Characters & Symbols landing view.
+3. Character category grid.
+4. Search results for `em dash` or `infinity`.
+5. Long-press variant popup positioned away from finger.
+6. Character detail/Unicode metadata.
+7. Multi-character tray.
+8. Visuals & Expressions first-open welcome.
+9. Emoji landing and category grid.
+10. Skin-tone/variant picker.
+11. Kaomoji list/grid.
+12. Sticker browse/pack detail.
+13. GIF search/preview.
+14. Empty results.
+15. Offline/provider failure.
+16. Dark Mode.
+17. Large text/accessibility mode.
+18. RTL layout.
+19. Landscape/narrow-height layout.
+
+### 82.2 Visual critique checklist
+
+For every screenshot, review:
+
+- Is the primary task obvious within one second?
+- Is the current library and category clear?
+- Is the search affordance obvious?
+- Does the content occupy the majority of the useful area?
+- Are the grid columns and baselines aligned?
+- Are items too cramped or too sparse?
+- Are labels readable and not redundant?
+- Is the active/selected state clear without relying on color alone?
+- Does the panel preserve the host app and keyboard context?
+- Does any popup hide under the finger or clip off-screen?
+- Does content load without layout jumping?
+- Is the interface visually related to the Keyboard OS keyboard?
+- Are advanced actions discoverable but not permanently cluttering the screen?
+
+### 82.3 Usability studies
+
+Conduct task-based tests with:
+
+- First-time users unfamiliar with the library.
+- Frequent symbol users (writers, students, developers, mathematicians, multilingual users).
+- Users of assistive technologies.
+- Users who rely on larger text or motor adaptations.
+
+Tasks should include:
+
+- Find and insert an em dash.
+- Find mathematical minus and understand it is not the same as a hyphen.
+- Find a currency symbol by name.
+- Search a Unicode code point.
+- Find Greek letters.
+- Open variants without the finger covering the popup.
+- Save and retrieve a favorite.
+- Find a skin-tone emoji variant.
+- Find and insert a kaomoji.
+- Preview and insert a sticker/GIF where supported.
+- Recover from no search results.
+- Return to typing without losing the host cursor.
+
+Observe whether users succeed without coaching. Record completion, time, wrong selections, abandoned tasks and requests for help. Do not interpret a small qualitative study as statistical proof.
+
+### 82.4 Quantitative release goals
+
+Set and measure product-specific targets after baseline tests. At minimum track:
+
+- Median time to find common items.
+- Search success and no-result rate.
+- Wrong-character insertion rate.
+- Variant popup selection accuracy.
+- First-use tour completion/skip/resume.
+- Successful return to keyboard after insertion.
+- Media insertion success by host capability.
+- Accessibility task completion.
+- Crash, ANR and rendering-failure rates.
+
+Only collect aggregate, privacy-respecting telemetry with appropriate disclosure/consent. Never log host text or the exact characters users type by default.
+
+## 83. Revision 6 acceptance checklist — no visual polish without usability proof
+
+Revision 6 is complete only when:
+
+- [ ] Both libraries use one coherent shared shell and retain their separate content models.
+- [ ] Each existing keyboard button opens the correct library directly.
+- [ ] The two library tabs can switch without losing state.
+- [ ] The outer panel/host composer remains stable within platform constraints.
+- [ ] Header, search, quick access, category controls and content have deliberate hierarchy.
+- [ ] The default view is compact without violating touch/readability requirements.
+- [ ] Search is visible, scoped, fast and recoverable.
+- [ ] Character grids avoid heavy per-cell cards and preserve glyph alignment.
+- [ ] Visual media uses appropriate previews and not a forced character-grid layout.
+- [ ] Long-press popups are finger-occlusion-safe and have accessible alternatives.
+- [ ] Tap insertion behavior is predictable and does not auto-send.
+- [ ] Multi-character tray is contextual and hidden when unused.
+- [ ] Emoji variations are based on valid official sequences.
+- [ ] Skin tone preferences and per-emoji overrides work as specified.
+- [ ] Sticker/GIF previews, provider errors and unsupported host insertions are handled honestly.
+- [ ] Both libraries have independent first-use onboarding and replay.
+- [ ] Empty, loading, offline, permission and error states are designed.
+- [ ] Typography scales and remains legible.
+- [ ] Contrast and focus visibility pass tests.
+- [ ] Touch targets meet platform guidance or have documented accessible alternatives.
+- [ ] TalkBack and VoiceOver interaction paths are tested where supported.
+- [ ] Switch/voice/hardware navigation has a usable path.
+- [ ] RTL layout does not corrupt glyph/content direction.
+- [ ] Reduced Motion and data saver are honored.
+- [ ] Light/Dark modes use designed semantic tokens.
+- [ ] Privacy/permission prompts occur only when needed.
+- [ ] Responsive screenshots pass for standard, narrow, large, landscape and tablet layouts where supported.
+- [ ] No layout jump occurs when content loads or categories change.
+- [ ] All prior Revision 1–5 functional and data-coverage requirements remain intact.
+
+## 84. Mandatory Revision 6 deliverables
+
+Create or update these artifacts (reuse existing authoritative documents if they already exist):
+
+- `dual_library_design_system.md` — tokens, typography, iconography, surfaces, spacing, component rules.
+- `dual_library_wireflows.md` — entry, search, browse, category, detail, variant, insertion, media and back flows.
+- `dual_library_ui_state_matrix.md` — loading, empty, error, offline, permission and insertion states.
+- `dual_library_accessibility_spec.md` — screen readers, touch, motor, cognitive, low-vision, RTL and motion requirements.
+- `dual_library_visual_qa_checklist.md` — screenshot and visual-critique gates.
+- `visuals_expressions_onboarding_flow.md` — dedicated first-use education for the Emoji/Visuals entry point.
+- `dual_library_usability_test_plan.md` — tasks, participant profiles, metrics and release gates.
+- Updated `KEYBOARD_OS_MASTER_FEATURE_CHECKLIST.md` and `PROJECT_REQUIREMENTS_REGISTER.md`.
+
+Do not create duplicate documents if an equivalent project artifact exists; extend the authoritative existing document.
+
+## 85. Apple HIG and accessibility research references
+
+The following references were consulted on 2026-12-17. Use their current versions at implementation time; platform guidelines evolve.
+
+### Apple Human Interface Guidelines
+
+- HIG overview and design foundations: https://developer.apple.com/design/human-interface-guidelines/
+- Design principles — clarity, consistency, feedback, flexibility and craft: https://developer.apple.com/design/human-interface-guidelines/design-principles
+- Layout — hierarchy, alignment, grouping, progressive disclosure, adaptation and safe areas: https://developer.apple.com/design/human-interface-guidelines/layout
+- Search fields — placeholder, suggestions, immediate search, filters and result simplification: https://developer.apple.com/design/human-interface-guidelines/search-fields
+- Searching — primary search access, query scope, suggestions and relevant content: https://developer.apple.com/design/human-interface-guidelines/searching
+- Accessibility — reduced motion and inclusive interaction: https://developer.apple.com/design/human-interface-guidelines/accessibility
+- Typography — legibility, hierarchy, dynamic sizing and scalable icons: https://developer.apple.com/design/human-interface-guidelines/typography
+- Motion — purposeful, brief, gesture-consistent motion and reduced-motion alternatives: https://developer.apple.com/design/human-interface-guidelines/motion
+- Context menus — relevant actions, contextual placement and avoiding excessive submenu depth: https://developer.apple.com/design/human-interface-guidelines/context-menus
+- Menus — grouping, action ordering and clear state labels: https://developer.apple.com/design/human-interface-guidelines/menus
+- Dark Mode — semantic dark appearance and system preference: https://developer.apple.com/design/human-interface-guidelines/dark-mode
+- Right-to-left — mirrored interface layout while preserving script/content semantics: https://developer.apple.com/design/human-interface-guidelines/right-to-left
+- Icons and SF Symbols — system icon semantics and platform-specific licensing: https://developer.apple.com/design/human-interface-guidelines/icons and https://developer.apple.com/design/human-interface-guidelines/sf-symbols
+- Custom keyboard interface configuration: https://developer.apple.com/documentation/uikit/configuring-a-custom-keyboard-interface
+- Creating a custom keyboard: https://developer.apple.com/documentation/uikit/creating-a-custom-keyboard
+
+### Android and WCAG references
+
+- Android accessibility — contrast, descriptions, touch targets and testing: https://developer.android.com/guide/topics/ui/accessibility/apps
+- Android input method — IME view, lifecycle, text insertion, composing text and subtypes: https://developer.android.com/develop/ui/views/touch-and-input/creating-input-method
+- WCAG 2.2 overview: https://www.w3.org/TR/WCAG22/
+- WCAG 2.2 target size minimum: https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum
+- WCAG 2.2 focus appearance: https://www.w3.org/WAI/WCAG22/Understanding/focus-appearance
+
+### Interpretation and limitations
+
+Apple HIG provides design principles and platform-specific recommendations, not universal pixel values for an Android keyboard panel. Apply principles across Keyboard OS; use exact platform guidance for touch targets, safe areas, text scaling, system APIs and extension restrictions. WCAG is used as an additional measurable accessibility baseline, not as a substitute for native assistive-technology testing. Always verify current API behavior and policy at implementation time.
+
+## 86. Revision 6 change history
+
+- **Revision 6 (2026-12-17):** Adds an extensive end-to-end UI/UX, visual design, interaction design, search, insertion, state management, onboarding, motion, responsive layout and accessibility standard for both primary libraries. Adds shared-shell hierarchy, distinct content models, semantic design tokens, warm Keyboard OS visual direction, typography/iconography, stable geometry, adaptive grids, detailed Characters & Symbols and Visuals & Expressions layouts, search ranking and recovery, finger-safe contextual variants, emoji/sticker/GIF behaviors, insertion contract, comprehensive accessibility criteria, reduced-motion rules, RTL behavior, error/empty/loading states, privacy and settings, platform-specific HIG/IME interpretation, component inventory, screenshot verification, usability research and acceptance criteria. Preserves every requirement in Revisions 1–5.
+
+**END OF REVISION 6 ADDENDUM — ALL EARLIER SPECIFICATIONS REMAIN IN FORCE.**

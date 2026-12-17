@@ -36,6 +36,8 @@ import app.sanskript.symbols.LibraryItem
 import app.sanskript.symbols.LibraryRepository
 import app.sanskript.symbols.LibraryTab
 import app.sanskript.symbols.UserLibraryStore
+import app.sanskript.clipboard.ClipboardManager
+import app.sanskript.clipboard.ClipEntry
 import java.io.File
 import java.util.concurrent.Executors
 import app.sanskript.keyboardview.longpress.NumberAlternatives
@@ -50,7 +52,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** Bottom-row key widths in key units: Symbol Library, comma, emoji, space, AI, period, Enter. */
-internal val bottomRowWeights: List<Float> = listOf(1.8f, 1.0f, 1.2f, 4.5f, 1.2f, 0.9f, 1.9f)
+internal val bottomRowWeights: List<Float> = listOf(1.8f, 0.9f, 1.0f, 5.1f, 1.0f, 0.9f, 1.8f)
 
 /** Drawn legends for the weighted bottom row; one per weight, Enter included. */
 internal val bottomLabels = listOf("", ",", "", "", "", ".", "")
@@ -200,7 +202,7 @@ object KeyboardStackGeometry {
         }
         val horizontalScale = if (heightDp > 0.0) usableWidthDp / REFERENCE_WIDTH_DP else 1.0
         val sidePaddingDp = geometry.sidePadding * horizontalScale
-        val keySpacingDp = tokens.shape.keySpacing * horizontalScale
+        val keySpacingDp = tokens.shape.keySpacing * horizontalScale * 0.88
         val handleStripHeightDp = geometry.handleStripHeight * verticalScale
         val bottomPaddingDp = geometry.bottomPadding * verticalScale
 
@@ -566,12 +568,17 @@ class KeyboardView(
 ) : View(context) {
     private val toolbarPainter = ToolbarIconPainter()
     private val keyGlyphPainter = KeyGlyphPainter()
+    private val clipboardManager = ClipboardManager()
     private val editorialGlyphs = listOf("↶", "↷", "⛶", "✂", "⧉", "▣", "Aa", "⌕", "B", "I", "›")
     private val numberLabels = (1..10).map { if (it == 10) "0" else it.toString() }
     private val density = resources.displayMetrics.density
     private val geometry = tokens.keyboardGeometry
     private val keyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        isFakeBoldText = false
+        strokeWidth = 0f
+    }
     private val keyColor = ColorUtils.toArgbInt(tokens.colors.keyBackground)
     private val functionColor = ColorUtils.toArgbInt(tokens.colors.functionKeyBackground)
     private val keyboardColor = ColorUtils.toArgbInt(tokens.colors.keyboardBackground)
@@ -1949,8 +1956,19 @@ class KeyboardView(
         val contentWidth = (measurement.contentWidthDp * density).toFloat()
         val slotWidth = contentWidth / DefaultToolbar.SLOT_COUNT
         val index = (((x - startX) / slotWidth).toInt()).coerceIn(0, DefaultToolbar.slots.size - 1)
-        if (DefaultToolbar.slots[index] == ToolbarTool.CALCULATOR) {
+        val tool = DefaultToolbar.slots[index]
+        if (tool == ToolbarTool.CALCULATOR) {
             openCalculator()
+            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        } else if (tool == ToolbarTool.CLIPBOARD) {
+            val selectedText = inputTarget.getSelectedText()
+            if (!selectedText.isNullOrEmpty()) {
+                clipboardManager.addClip(selectedText)
+            }
+            val latestClip = clipboardManager.getClips().firstOrNull()?.content
+            if (!latestClip.isNullOrEmpty()) {
+                inputTarget.sendText(latestClip)
+            }
             performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         }
     }

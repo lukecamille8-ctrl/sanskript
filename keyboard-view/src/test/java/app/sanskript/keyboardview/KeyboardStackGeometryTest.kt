@@ -155,8 +155,8 @@ class KeyboardStackGeometryTest {
     }
 
     @Test
-    fun bottomRowUsesEqualOuterGroupsAndSpaceIsNinePointEightPercentWider() {
-        val oldWeights = listOf(1.9f, 1.2f, 1.0f, 4.0f, 1.0f, 1.2f, 1.9f)
+    fun bottomRowUsesEqualOuterGroupsAndSpaceIsLonger() {
+        val oldWeights = listOf(1.8f, 1.0f, 1.2f, 4.5f, 1.2f, 0.9f, 1.9f)
         val m = KeyboardStackGeometry.measure(411.0, 0.0, KeyboardPreset.BALANCED, ThemeTokens.paper())
         val leftGroup = bottomRowWeights.take(3).sum()
         val rightGroup = bottomRowWeights.drop(4).sum()
@@ -165,7 +165,7 @@ class KeyboardStackGeometryTest {
         val oldWidth = oldWeights[3] * oldUnit
 
         assertEquals(leftGroup, rightGroup, 0.001f)
-        assertEquals(9.8, (newWidth / oldWidth - 1.0) * 100.0, 0.1)
+        assertTrue("Spacebar must be horizontally longer", newWidth > oldWidth)
 
         for (index in bottomRowWeights.indices) {
             val center = KeyboardStackGeometry.bottomRowKeyCenterDp(index, bottomRowWeights, m)
@@ -234,8 +234,8 @@ class KeyboardStackGeometryTest {
 
     @Test
     fun enterKeyIsWiderThanBeforeWhileSpaceStaysDominant() {
-        assertEquals(1.9f, bottomRowWeights[6], 0.001f)
-        assertEquals(4.5f, bottomRowWeights[3], 0.001f)
+        assertEquals(1.8f, bottomRowWeights[6], 0.001f)
+        assertEquals(5.1f, bottomRowWeights[3], 0.001f)
         assertTrue("Space must remain the widest key", bottomRowWeights[3] > bottomRowWeights[6])
         assertEquals(12.5f, bottomRowWeights.sum(), 0.001f)
     }

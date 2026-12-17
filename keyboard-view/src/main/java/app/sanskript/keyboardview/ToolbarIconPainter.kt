@@ -58,11 +58,15 @@ internal class ToolbarIconPainter {
                 drawClipboardBars(canvas)
             }
             ToolbarTool.TRANSLATE -> drawMaterial(canvas, sizePx) { canvas.drawPath(translate, fill) }
-            ToolbarTool.AI ->
-                // CR-0004 (owner brief §2D): the AI sparkle uses the same neutral
-                // charcoal treatment as the other icons — no permanent accent badge.
-                // The accent appears only on active/pressed/processing states (D-56).
+            ToolbarTool.AI -> {
+                val chipPx = sizePx * 0.90f
+                fill.color = accentColor
+                fill.alpha = 48
+                canvas.drawCircle(0f, 0f, chipPx / 2f, fill)
+                fill.alpha = 255
+                fill.color = iconColor
                 drawMaterial(canvas, sizePx) { canvas.drawPath(aiSparkle, fill) }
+            }
             ToolbarTool.CALCULATOR -> drawMaterial(canvas, sizePx) { canvas.drawPath(calculator, fill) }
             ToolbarTool.SEARCH -> drawMaterial(canvas, sizePx) { canvas.drawPath(magnifier, fill) }
             ToolbarTool.MIC -> {

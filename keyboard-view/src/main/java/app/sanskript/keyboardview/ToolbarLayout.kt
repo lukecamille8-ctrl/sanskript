@@ -31,22 +31,22 @@ enum class ToolbarTool {
  */
 object ToolbarMetrics {
     /** Standard glyph box as a fraction of the R1 row height. */
-    const val GLYPH_HEIGHT_RATIO: Float = 0.72f
+    const val GLYPH_HEIGHT_RATIO: Float = 0.80f
 
     /** Standard glyph box as a fraction of the slot width; keeps neighbors apart. */
-    const val GLYPH_SLOT_RATIO: Float = 0.56f
+    const val GLYPH_SLOT_RATIO: Float = 0.64f
 
     /** AI hero pill height as a fraction of the R1 row height. */
-    const val HERO_HEIGHT_RATIO: Float = 0.74f
+    const val HERO_HEIGHT_RATIO: Float = 0.84f
 
     /** AI hero pill height as a fraction of the slot width on narrow screens. */
-    const val HERO_SLOT_RATIO: Float = 0.66f
+    const val HERO_SLOT_RATIO: Float = 0.72f
 
     /** Lens-star glyph box as a fraction of the AI hero pill height. */
     const val HERO_GLYPH_RATIO: Float = 0.55f
 
     /** Microphone chip height as a fraction of the R1 row height (owner-requested increase). */
-    const val MIC_HEIGHT_RATIO: Float = 0.82f
+    const val MIC_HEIGHT_RATIO: Float = 0.86f
 
     /** Microphone chip height as a fraction of the slot width on narrow screens. */
     const val MIC_SLOT_RATIO: Float = 0.66f
