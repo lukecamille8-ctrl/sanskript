@@ -27,7 +27,9 @@ internal enum class KeyGlyph {
     BACKSPACE,
     UNDO,
     REDO,
-    DELETE_WORD
+    DELETE_WORD,
+    PIN,
+    TRASH
 }
 
 internal fun bottomRowGlyphAt(keyIndex: Int): KeyGlyph? = when (keyIndex) {
@@ -93,6 +95,8 @@ internal class KeyGlyphPainter {
     private val undo = undoMark()
     private val redo = redoMark()
     private val deleteWord = deleteWordMark()
+    private val pin = pinMark()
+    private val trash = trashMark()
 
     fun draw(
         canvas: Canvas,
@@ -140,6 +144,8 @@ internal class KeyGlyphPainter {
             KeyGlyph.UNDO -> canvas.drawPath(undo, stroke)
             KeyGlyph.REDO -> canvas.drawPath(redo, stroke)
             KeyGlyph.DELETE_WORD -> canvas.drawPath(deleteWord, stroke)
+            KeyGlyph.PIN -> canvas.drawPath(pin, stroke)
+            KeyGlyph.TRASH -> canvas.drawPath(trash, stroke)
         }
         canvas.restore()
     }
@@ -351,6 +357,39 @@ internal class KeyGlyphPainter {
         moveTo(18.6f, 9.2f)
         lineTo(15.2f, 12f)
         lineTo(18.6f, 14.8f)
+    }
+
+    /** Push pin (Material `push_pin` stroke family): clipboard pin action. */
+    private fun pinMark(): Path = Path().apply {
+        moveTo(8.5f, 3.8f)
+        lineTo(15.5f, 3.8f)
+        lineTo(15.5f, 6.2f)
+        lineTo(13.4f, 8.8f)
+        lineTo(13.4f, 14.6f)
+        lineTo(10.6f, 14.6f)
+        lineTo(10.6f, 8.8f)
+        lineTo(8.5f, 6.2f)
+        close()
+        moveTo(12f, 14.6f)
+        lineTo(12f, 20.4f)
+    }
+
+    /** Trash can (Material `delete` stroke family): clipboard delete action. */
+    private fun trashMark(): Path = Path().apply {
+        moveTo(4.5f, 6.5f)
+        lineTo(19.5f, 6.5f)
+        moveTo(9.2f, 6.5f)
+        lineTo(9.2f, 4.2f)
+        lineTo(14.8f, 4.2f)
+        lineTo(14.8f, 6.5f)
+        moveTo(6.6f, 6.5f)
+        lineTo(7.7f, 20.0f)
+        lineTo(16.3f, 20.0f)
+        lineTo(17.4f, 6.5f)
+        moveTo(10.3f, 9.8f)
+        lineTo(10.7f, 16.8f)
+        moveTo(13.7f, 9.8f)
+        lineTo(13.3f, 16.8f)
     }
 
     private companion object {

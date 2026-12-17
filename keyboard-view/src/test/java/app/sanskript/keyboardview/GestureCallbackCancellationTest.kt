@@ -7,7 +7,7 @@ class GestureCallbackCancellationTest {
 
     @Test
     fun cancelRemovesEveryRegisteredGestureCallback() {
-        val callbacks = List(6) { Runnable {} }
+        val callbacks = List(7) { Runnable {} }
         val removed = mutableListOf<Runnable>()
         val cancellation = GestureCallbackCancellation(
             removeCallback = { callback -> removed.add(callback) },
@@ -16,7 +16,8 @@ class GestureCallbackCancellationTest {
             deleteRepeat = callbacks[2],
             backspaceHold = callbacks[3],
             arrowRepeat = callbacks[4],
-            calculatorHistoryLongPress = callbacks[5]
+            calculatorHistoryLongPress = callbacks[5],
+            clipboardCardLongPress = callbacks[6]
         )
 
         cancellation.cancelPending()

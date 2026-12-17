@@ -11,7 +11,8 @@ internal class GestureCallbackCancellation(
     deleteRepeat: Runnable,
     backspaceHold: Runnable,
     arrowRepeat: Runnable,
-    calculatorHistoryLongPress: Runnable
+    calculatorHistoryLongPress: Runnable,
+    clipboardCardLongPress: Runnable
 ) {
     private val callbacks = listOf(
         keyLongPress,
@@ -19,7 +20,8 @@ internal class GestureCallbackCancellation(
         deleteRepeat,
         backspaceHold,
         arrowRepeat,
-        calculatorHistoryLongPress
+        calculatorHistoryLongPress,
+        clipboardCardLongPress
     )
 
     /** Removes all callbacks registered for keyboard gestures and repeats. */

@@ -36,8 +36,12 @@ import app.sanskript.symbols.LibraryItem
 import app.sanskript.symbols.LibraryRepository
 import app.sanskript.symbols.LibraryTab
 import app.sanskript.symbols.UserLibraryStore
-import app.sanskript.clipboard.ClipboardManager
 import app.sanskript.clipboard.ClipEntry
+import app.sanskript.clipboard.ClipboardManager
+import app.sanskript.clipboard.ClipboardPanelReducer
+import app.sanskript.clipboard.ClipboardPanelState
+import app.sanskript.clipboard.ClipboardTab
+import app.sanskript.clipboard.SystemClipboardBridge
 import java.io.File
 import java.util.concurrent.Executors
 import app.sanskript.keyboardview.longpress.NumberAlternatives
@@ -570,7 +574,31 @@ class KeyboardView(
 ) : View(context) {
     private val toolbarPainter = ToolbarIconPainter()
     private val keyGlyphPainter = KeyGlyphPainter()
-    private val clipboardManager = ClipboardManager()
+
+    // --- Clipboard panel (CR-0012, CL01–CL09/CL17) --------------------------------------
+    /** Shared clipboard history; the IME attaches persistence + the system bridge. */
+    val clipboardManager = ClipboardManager()
+
+    /** Notifies the IME after any history mutation so it can persist the snapshot. */
+    var onClipboardChanged: (() -> Unit)? = null
+
+    private var clipboardBridge: SystemClipboardBridge? = null
+    private var clipboardPanelState = ClipboardPanelState()
+    private var clipboardPrivacyLocked = false
+    private var clipboardScrollPx = 0f
+    private var clipboardScrollStartY = 0f
+    private var clipboardScrollStartPx = 0f
+    private var clipboardChipScrollPx = 0f
+    private var clipboardChipScrollStartX = 0f
+    private var clipboardChipScrollStartPx = 0f
+    private var clipboardDragging = false
+    private var clipboardChipDragging = false
+    private var clipboardPressedCard = -1
+    private var clipboardPressedTab: ClipboardTab? = null
+    private var clipboardPressedHeader: ClipboardPanelLayout.HeaderHit? = null
+    private var clipboardPressedChip = -1
+    private var clipboardPressedSearchKey: ClipboardPanelLayout.SearchKeyHit? = null
+    private var clipboardLongPressTriggered = false
     private val editorialGlyphs = listOf("↶", "↷", "⛶", "✂", "⧉", "▣", "Aa", "⌕", "B", "I", "›")
     private val numberLabels = (1..10).map { if (it == 10) "0" else it.toString() }
     private val density = resources.displayMetrics.density
@@ -751,6 +779,16 @@ class KeyboardView(
     val popupManager = PopupManager()
     private var popupShowAnimationStartMs: Long = 0L
 
+    /**
+     * Floating-window renderer for long-press popups (CR-0012): popups appear UPWARD
+     * above the pressed key in their own non-touchable window, so even top-row keys
+     * never flip the popup downward over the keys below. Canvas drawing remains the
+     * fallback when the view has no window token (layout preview / detached state).
+     */
+    private var longPressOverlay: app.sanskript.keyboardview.longpress.LongPressPopup? = null
+    private var popupOverlayActive = false
+    private val windowLocationCache = IntArray(2)
+
     // --- Bimanual calculator panel (CR-0005, TL01/MF01) --------------------------------
     private var calculatorOpen = false
     private var calculatorState = CalculatorState()
@@ -792,6 +830,7 @@ class KeyboardView(
     /** Opens the calculator panel (toolbar calculator icon). */
     fun openCalculator() {
         calculatorOpen = true
+        if (clipboardPanelState.open) closeClipboardPanel()
         dismissPopup()
         calculatorPressedTarget = null
         calculatorTabScrollPx = 0f
@@ -873,6 +912,7 @@ class KeyboardView(
     /** Opens the shared panel on [tab] (bottom-row index 0 / 2 entry points). */
     fun openLibraryPanel(tab: LibraryTab) {
         if (calculatorOpen) closeCalculator()
+        if (clipboardPanelState.open) closeClipboardPanel()
         libraryController.dispatch(LibraryPanelState.Action.Open(tab))
     }
 
@@ -961,8 +1001,61 @@ class KeyboardView(
             // No option is pre-selected: releasing without sliding cancels predictably.
             popupManager.showPopup(keyId, alternatives, initialIndex = -1, context = numberContext)
             popupShowAnimationStartMs = android.os.SystemClock.uptimeMillis()
+            showLongPressOverlay(alternatives)
             invalidate()
         }
+    }
+
+    /**
+     * Shows the long-press alternatives in a floating window above the pressed key when
+     * attached to the IME window; otherwise the in-canvas popup remains the renderer.
+     */
+    private fun showLongPressOverlay(alternatives: List<String>) {
+        if (!isAttachedToWindow || windowToken == null) return
+        val overlay = longPressOverlay ?: app.sanskript.keyboardview.longpress.LongPressPopup(
+            context = context,
+            tokens = tokens,
+            onSelected = { selected ->
+                inputTarget.sendText(selected)
+                recordInsertedText(selected)
+                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            }
+        ).also { longPressOverlay = it }
+        overlay.show(
+            parentView = this,
+            anchorKeyX = pressedKeyX,
+            anchorKeyY = pressedKeyY,
+            keyWidth = pressedKeyWidth,
+            keyHeight = pressedKeyHeight,
+            alternatives = alternatives,
+            initialIndex = -1
+        )
+        popupOverlayActive = overlay.isShowing
+    }
+
+    /** Maps a view-local motion event to screen coordinates for the overlay popup. */
+    private fun updateOverlayPopupSelection(event: MotionEvent) {
+        val overlay = longPressOverlay ?: return
+        getLocationOnScreen(windowLocationCache)
+        overlay.updateTouchPosition(
+            windowLocationCache[0] + event.x,
+            windowLocationCache[1] + event.y
+        )
+    }
+
+    /** Long-press on a clip card copies it to the system clipboard (docs/18 §12.1). */
+    private val clipboardCardLongPress = Runnable {
+        val index = clipboardPressedCard
+        if (index < 0 || clipboardDragging || clipboardLongPressTriggered) return@Runnable
+        clipboardLongPressTriggered = true
+        val clip = clipboardPanelState.clips.getOrNull(index)
+        if (clip != null) {
+            copyClipToSystem(clip)
+            showClipboardBanner(context.getString(R.string.clipboard_banner_copied))
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        }
+        clipboardPressedCard = -1
+        invalidate()
     }
 
     private val gestureCallbackCancellation = GestureCallbackCancellation(
@@ -972,7 +1065,8 @@ class KeyboardView(
         deleteRepeat = backspaceRepeatRunnable,
         backspaceHold = backspaceHoldTimer,
         arrowRepeat = arrowRepeatRunnable,
-        calculatorHistoryLongPress = calculatorLongPress
+        calculatorHistoryLongPress = calculatorLongPress,
+        clipboardCardLongPress = clipboardCardLongPress
     )
 
     fun setNumberContext(context: NumberContext) {
@@ -988,6 +1082,10 @@ class KeyboardView(
 
     fun dismissPopup() {
         popupManager.dismiss()
+        if (popupOverlayActive) {
+            longPressOverlay?.dismiss()
+            popupOverlayActive = false
+        }
         dismissEnterMenu()
         dismissBackspaceMenu()
         longPressTriggered = false
@@ -1070,6 +1168,10 @@ class KeyboardView(
             drawCalculatorPanel(canvas)
             return
         }
+        if (clipboardPanelState.open) {
+            drawClipboardPanel(canvas)
+            return
+        }
         if (libraryController.state.open) {
             drawLibraryPanel(canvas)
             return
@@ -1133,10 +1235,11 @@ class KeyboardView(
         val maxRight = width.toFloat() - margin
         popupLeft = popupLeft.coerceIn(margin, max(margin, maxRight - popupWidth))
 
-        var popupTop = pressedKeyY - popupHeight - 10f * density
-        if (popupTop < margin) {
-            popupTop = pressedKeyY + pressedKeyHeight + 10f * density
-        }
+        // Owner request (CR-0012): the canvas fallback popup ALWAYS appears upward —
+        // when the key sits too high for the full popup, clamp to the view's top edge
+        // instead of flipping below the key. (The floating-window path, which is the
+        // live renderer on device, positions in screen coordinates above the keyboard.)
+        val popupTop = (pressedKeyY - popupHeight - 10f * density).coerceAtLeast(2f * density)
         return PopupFrame(
             left = popupLeft,
             top = popupTop,
@@ -1151,7 +1254,9 @@ class KeyboardView(
     }
 
     private fun drawLongPressPopup(canvas: Canvas) {
-        if (!popupManager.isShowing) return
+        // The floating overlay window renders the popup when attached (CR-0012 upward
+        // popups); canvas drawing is the no-window-token fallback only.
+        if (!popupManager.isShowing || popupOverlayActive) return
         val options = popupManager.currentOptions
         if (options.isEmpty()) return
 
@@ -1832,6 +1937,7 @@ class KeyboardView(
         independentTapTracker.cancelAll()
         pendingEnterSwipe.cancel()
         calculatorTouchCancel()
+        clipboardTouchCancel()
         dismissPopup()
         backspaceGesture.reset()
         backspaceOwnedGesture = false
@@ -1852,6 +1958,10 @@ class KeyboardView(
             MotionEvent.ACTION_DOWN -> {
                 if (calculatorOpen) {
                     calculatorTouchDown(event)
+                    return true
+                }
+                if (clipboardPanelState.open) {
+                    clipboardTouchDown(event)
                     return true
                 }
                 if (libraryController.state.open) {
@@ -1992,7 +2102,7 @@ class KeyboardView(
                 return true
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
-                if (libraryController.state.open) {
+                if (libraryController.state.open || clipboardPanelState.open) {
                     // Overlay ownership (ADR-0008): the panel owns the gesture;
                     // secondary pointers are cancelled and ignored (docs/12 §9).
                     return true
@@ -2021,6 +2131,10 @@ class KeyboardView(
             MotionEvent.ACTION_MOVE -> {
                 if (calculatorOpen) {
                     calculatorTouchMove(event)
+                    return true
+                }
+                if (clipboardPanelState.open) {
+                    clipboardTouchMove(event)
                     return true
                 }
                 if (libraryController.state.open) {
@@ -2107,7 +2221,11 @@ class KeyboardView(
                 }
 
                 if (popupManager.isShowing) {
-                    updatePopupSelection(event.x, event.y)
+                    if (popupOverlayActive) {
+                        updateOverlayPopupSelection(event)
+                    } else {
+                        updatePopupSelection(event.x, event.y)
+                    }
                 } else {
                     val repeatCancelThresholdPx = 48f * density
                     if (dist > repeatCancelThresholdPx) {
@@ -2119,6 +2237,10 @@ class KeyboardView(
             MotionEvent.ACTION_UP -> {
                 if (calculatorOpen) {
                     calculatorTouchUp(event)
+                    return true
+                }
+                if (clipboardPanelState.open) {
+                    clipboardTouchUp(event)
                     return true
                 }
                 if (libraryController.state.open) {
@@ -2150,7 +2272,7 @@ class KeyboardView(
             }
             MotionEvent.ACTION_POINTER_UP -> {
                 if (calculatorOpen) return true
-                if (libraryController.state.open) {
+                if (libraryController.state.open || clipboardPanelState.open) {
                     // Overlay ownership (ADR-0008): while the panel owns the primary
                     // gesture, secondary pointers are ignored until the sequence ends.
                     return true
@@ -2182,6 +2304,11 @@ class KeyboardView(
                 if (calculatorOpen) {
                     gestureCallbackCancellation.cancelPending()
                     calculatorTouchCancel()
+                    return true
+                }
+                if (clipboardPanelState.open) {
+                    gestureCallbackCancellation.cancelPending()
+                    clipboardTouchCancel()
                     return true
                 }
                 if (libraryController.state.open) {
@@ -2272,12 +2399,20 @@ class KeyboardView(
         }
 
         if (popupManager.isShowing) {
-            val selected = popupManager.selectCurrentOption()
-            if (selected != null) {
-                inputTarget.sendText(selected)
-                recordInsertedText(selected)
-                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            if (popupOverlayActive) {
+                // The floating window owns selection; releasing with no highlighted
+                // item cancels without inserting anything.
+                longPressOverlay?.selectCurrentAndDismiss()
+                popupOverlayActive = false
+            } else {
+                val selected = popupManager.selectCurrentOption()
+                if (selected != null) {
+                    inputTarget.sendText(selected)
+                    recordInsertedText(selected)
+                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                }
             }
+            popupManager.dismiss()
             longPressTriggered = false
             touchDownRow = -1
             pressedBottomKeyIndex = -1
@@ -2426,14 +2561,18 @@ class KeyboardView(
             openCalculator()
             performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         } else if (tool == ToolbarTool.CLIPBOARD) {
+            // CR-0012: the toolbar clipboard opens the full in-IME Clipboard panel.
+            // A current editor selection is saved first, with a confirming banner.
             val selectedText = inputTarget.getSelectedText()
+            var banner: String? = null
             if (!selectedText.isNullOrEmpty()) {
-                clipboardManager.addClip(selectedText)
+                val saved = clipboardManager.addClip(selectedText)
+                if (saved != null) {
+                    banner = context.getString(R.string.clipboard_banner_saved_selection)
+                    notifyClipboardChanged()
+                }
             }
-            val latestClip = clipboardManager.getClips().firstOrNull()?.content
-            if (!latestClip.isNullOrEmpty()) {
-                inputTarget.sendText(latestClip)
-            }
+            openClipboardPanel(banner)
             performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         }
     }
@@ -3220,6 +3359,749 @@ class KeyboardView(
         libraryGridDragging = false
         libraryChipDragging = false
         libraryLongPressTriggered = false
+        invalidate()
+    }
+
+    // --- Clipboard panel: public API, draw, touch (CR-0012, docs/18 §12.1) --------------
+
+    /** True while the Clipboard panel replaces the keyboard rows. */
+    fun isClipboardOpen(): Boolean = clipboardPanelState.open
+
+    /** Connects the system-clipboard bridge owned by the IME service. */
+    fun attachClipboardBridge(bridge: SystemClipboardBridge?) {
+        clipboardBridge = bridge
+    }
+
+    /**
+     * Secure-field / incognito gate (K10, CL09): while locked, the panel shows a privacy
+     * notice and no clip contents; capture is disabled on the manager by the IME.
+     */
+    fun setClipboardPrivacy(locked: Boolean) {
+        if (clipboardPrivacyLocked == locked) return
+        clipboardPrivacyLocked = locked
+        if (clipboardPanelState.open) {
+            clipboardPanelState = ClipboardPanelReducer.open(
+                clipboardPanelState,
+                clipboardManager,
+                privacyLocked = locked,
+                privacyMessage = if (locked) context.getString(R.string.clipboard_privacy_locked) else null
+            )
+            invalidate()
+        }
+    }
+
+    /** Opens the Clipboard panel (toolbar slot 2). Panels are mutually exclusive. */
+    fun openClipboardPanel(banner: String? = null) {
+        if (calculatorOpen) closeCalculator()
+        if (libraryController.state.open) closeLibraryPanel()
+        clipboardScrollPx = 0f
+        clipboardChipScrollPx = 0f
+        clipboardPanelState = ClipboardPanelReducer.open(
+            clipboardPanelState,
+            clipboardManager,
+            privacyLocked = clipboardPrivacyLocked,
+            privacyMessage = if (clipboardPrivacyLocked) {
+                context.getString(R.string.clipboard_privacy_locked)
+            } else {
+                null
+            },
+            banner = banner
+        )
+        invalidate()
+    }
+
+    /** Closes the Clipboard panel. */
+    fun closeClipboardPanel() {
+        clipboardPanelState = clipboardPanelState.copy(open = false, statusBanner = null)
+        invalidate()
+    }
+
+    /** Re-runs the reducer against the live manager (system clip arrived, mutation…). */
+    fun refreshClipboardPanel() {
+        if (!clipboardPanelState.open) return
+        clipboardPanelState = ClipboardPanelReducer.refresh(clipboardPanelState, clipboardManager)
+        invalidate()
+    }
+
+    /** Back order (K07): search mode closes first, then the panel. */
+    fun handleClipboardBack(): Boolean {
+        if (!clipboardPanelState.open) return false
+        val next = clipboardPanelState.handleBack() ?: return false
+        clipboardPanelState = if (next.open) {
+            ClipboardPanelReducer.refresh(next, clipboardManager)
+        } else {
+            next
+        }
+        invalidate()
+        return true
+    }
+
+    private fun copyClipToSystem(clip: ClipEntry) {
+        val bridge = clipboardBridge
+        if (bridge != null) {
+            bridge.copyToSystemClipboard("Sanskript clip", clip.content, clip.htmlText)
+        } else {
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE)
+                as? android.content.ClipboardManager
+            val data = if (!clip.htmlText.isNullOrBlank()) {
+                android.content.ClipData.newHtmlText("Sanskript clip", clip.content, clip.htmlText)
+            } else {
+                android.content.ClipData.newPlainText("Sanskript clip", clip.content)
+            }
+            clipboard?.setPrimaryClip(data)
+        }
+    }
+
+    private fun showClipboardBanner(message: String) {
+        clipboardPanelState = clipboardPanelState.copy(statusBanner = message)
+        touchHandler.postDelayed({
+            clipboardPanelState = clipboardPanelState.copy(statusBanner = null)
+            invalidate()
+        }, CLIPBOARD_BANNER_MS)
+    }
+
+    private fun notifyClipboardChanged() {
+        onClipboardChanged?.invoke()
+    }
+
+    private fun clipboardFoldersVisible(): Boolean =
+        clipboardPanelState.activeTab == ClipboardTab.FOLDERS && !clipboardPanelState.searchMode
+
+    private fun clipboardChipLabels(): List<String> = clipboardPanelState.folders
+
+    private fun clipboardChipWidthsDp(): List<Float> {
+        libraryChipTextPaint.textSize = (ClipboardPanelLayout.META_TEXT_SIZE + 2f) * density
+        return ClipboardPanelLayout.chipWidths(clipboardChipLabels()) { label ->
+            libraryChipTextPaint.measureText(label) / density
+        }
+    }
+
+    private fun drawClipboardPanel(canvas: Canvas) {
+        val state = clipboardPanelState
+        val widthDp = width / density
+        val heightDp = height / density
+        keyPaint.color = panelBgColor
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), keyPaint)
+
+        val foldersVisible = clipboardFoldersVisible()
+        val regions = ClipboardPanelLayout.regions(heightDp, state.searchMode, foldersVisible)
+        drawClipboardHeader(canvas, widthDp, state)
+        drawClipboardTabs(canvas, widthDp, state)
+        if (foldersVisible) {
+            drawClipboardFolderChips(canvas, widthDp, state, regions.chipTop)
+        }
+        when {
+            state.privacyLocked -> drawClipboardMessage(
+                canvas, widthDp, regions,
+                context.getString(R.string.clipboard_privacy_locked)
+            )
+            state.clips.isEmpty() -> drawClipboardMessage(canvas, widthDp, regions, clipboardEmptyMessage(state))
+            else -> drawClipboardCards(canvas, widthDp, heightDp, state, regions)
+        }
+        if (state.searchMode) {
+            drawClipboardSearchKeyboard(canvas, widthDp, heightDp, regions.searchKeyboardTop)
+        }
+        drawClipboardBanner(canvas, widthDp, heightDp, state)
+    }
+
+    private fun clipboardEmptyMessage(state: ClipboardPanelState): String = context.getString(
+        when {
+            state.query.isNotBlank() -> R.string.clipboard_empty_search
+            state.activeTab == ClipboardTab.PINS -> R.string.clipboard_empty_pins
+            state.activeTab == ClipboardTab.FOLDERS -> R.string.clipboard_empty_folder
+            else -> R.string.clipboard_empty_recent
+        }
+    )
+
+    private fun drawClipboardHeader(canvas: Canvas, widthDp: Float, state: ClipboardPanelState) {
+        val headerHeightPx = ClipboardPanelLayout.HEADER_HEIGHT * density
+        // Close button.
+        drawLibraryTile(
+            canvas, 0f, 0f,
+            ClipboardPanelLayout.CLOSE_WIDTH * density, headerHeightPx,
+            panelBgColor,
+            clipboardPressedHeader is ClipboardPanelLayout.HeaderHit.Close
+        )
+        libraryGlyphTextPaint.textSize = 18f * density
+        libraryGlyphTextPaint.color = panelTextColor
+        canvas.drawText(
+            "✕",
+            ClipboardPanelLayout.CLOSE_WIDTH * density / 2f,
+            headerHeightPx / 2f + libraryGlyphTextPaint.textSize / 3f,
+            libraryGlyphTextPaint
+        )
+        // Title.
+        libraryChipTextPaint.textSize = ClipboardPanelLayout.TITLE_TEXT_SIZE * density
+        libraryChipTextPaint.color = panelTextColor
+        val title = context.getString(R.string.clipboard_panel_title)
+        canvas.drawText(
+            title,
+            (ClipboardPanelLayout.CLOSE_WIDTH + 8f) * density,
+            headerHeightPx / 2f + libraryChipTextPaint.textSize / 3f,
+            libraryChipTextPaint
+        )
+        // Clear-unpinned button.
+        val clearLeft = widthDp - ClipboardPanelLayout.SEARCH_PILL_WIDTH - ClipboardPanelLayout.CLEAR_WIDTH
+        drawLibraryTile(
+            canvas, clearLeft * density, 6f * density,
+            (ClipboardPanelLayout.CLEAR_WIDTH - 4f) * density,
+            (ClipboardPanelLayout.HEADER_HEIGHT - 12f) * density,
+            panelSurfaceColor,
+            clipboardPressedHeader is ClipboardPanelLayout.HeaderHit.Clear
+        )
+        libraryChipTextPaint.textSize = ClipboardPanelLayout.META_TEXT_SIZE + 2f * density
+        libraryChipTextPaint.color = panelSecondaryColor
+        canvas.drawText(
+            context.getString(R.string.clipboard_clear_unpinned),
+            (clearLeft + (ClipboardPanelLayout.CLEAR_WIDTH - 4f) / 2f) * density,
+            headerHeightPx / 2f + libraryChipTextPaint.textSize / 3f,
+            libraryChipTextPaint
+        )
+        // Search pill.
+        val searchLeft = widthDp - ClipboardPanelLayout.SEARCH_PILL_WIDTH
+        drawLibraryTile(
+            canvas, searchLeft * density, 6f * density,
+            (ClipboardPanelLayout.SEARCH_PILL_WIDTH - 4f) * density,
+            (ClipboardPanelLayout.HEADER_HEIGHT - 12f) * density,
+            panelSurfaceColor,
+            clipboardPressedHeader is ClipboardPanelLayout.HeaderHit.SearchPill
+        )
+        libraryChipTextPaint.color = panelSecondaryColor
+        val pillText = if (state.searchMode && state.query.isNotEmpty()) {
+            state.query
+        } else {
+            "⌕ " + context.getString(R.string.clipboard_search_label)
+        }
+        canvas.drawText(
+            fitClipboardText(pillText, (ClipboardPanelLayout.SEARCH_PILL_WIDTH - 12f) * density),
+            (searchLeft + (ClipboardPanelLayout.SEARCH_PILL_WIDTH - 4f) / 2f) * density,
+            headerHeightPx / 2f + libraryChipTextPaint.textSize / 3f,
+            libraryChipTextPaint
+        )
+        libraryChipTextPaint.color = panelTextColor
+    }
+
+    private fun drawClipboardTabs(canvas: Canvas, widthDp: Float, state: ClipboardPanelState) {
+        val tabTop = ClipboardPanelLayout.HEADER_HEIGHT * density
+        val tabHeight = (ClipboardPanelLayout.TAB_ROW_HEIGHT - 8f) * density
+        val tabWidth = widthDp / 3f
+        val tabs = listOf(
+            ClipboardTab.RECENT to R.string.clipboard_tab_recent,
+            ClipboardTab.PINS to R.string.clipboard_tab_pins,
+            ClipboardTab.FOLDERS to R.string.clipboard_tab_folders
+        )
+        tabs.forEachIndexed { index, (tab, labelRes) ->
+            val active = state.activeTab == tab
+            drawLibraryTile(
+                canvas,
+                (index * tabWidth + 4f) * density, tabTop + 4f * density,
+                (tabWidth - 8f) * density, tabHeight,
+                if (active) accentColor else panelSurfaceColor,
+                clipboardPressedTab == tab
+            )
+            libraryChipTextPaint.textSize = ClipboardPanelLayout.TITLE_TEXT_SIZE * density
+            libraryChipTextPaint.color = if (active) onAccentColor else panelSecondaryColor
+            canvas.drawText(
+                context.getString(labelRes),
+                (index * tabWidth + tabWidth / 2f) * density,
+                tabTop + 4f * density + tabHeight / 2f + libraryChipTextPaint.textSize / 3f,
+                libraryChipTextPaint
+            )
+        }
+        libraryChipTextPaint.color = panelTextColor
+    }
+
+    private fun drawClipboardFolderChips(canvas: Canvas, widthDp: Float, state: ClipboardPanelState, chipTop: Float) {
+        val widths = clipboardChipWidthsDp()
+        val labels = clipboardChipLabels()
+        var chipLeft = ClipboardPanelLayout.GRID_H_PADDING - clipboardChipScrollPx
+        val chipCenterY = (chipTop + ClipboardPanelLayout.CHIP_RAIL_HEIGHT / 2f) * density
+        libraryChipTextPaint.textSize = ClipboardPanelLayout.META_TEXT_SIZE + 2f * density
+        labels.forEachIndexed { index, label ->
+            val chipWidth = widths.getOrNull(index) ?: return@forEachIndexed
+            val leftPx = chipLeft * density
+            val rightPx = (chipLeft + chipWidth) * density
+            if (rightPx >= 0 && leftPx <= width.toFloat()) {
+                val selected = label == state.selectedFolder
+                keyPaint.color = if (selected) accentColor else panelSurfaceColor
+                canvas.drawRoundRect(
+                    leftPx,
+                    (chipTop + (ClipboardPanelLayout.CHIP_RAIL_HEIGHT - ClipboardPanelLayout.CHIP_HEIGHT) / 2f) * density,
+                    rightPx,
+                    (chipTop + (ClipboardPanelLayout.CHIP_RAIL_HEIGHT + ClipboardPanelLayout.CHIP_HEIGHT) / 2f) * density,
+                    ClipboardPanelLayout.CHIP_HEIGHT / 2f * density,
+                    ClipboardPanelLayout.CHIP_HEIGHT / 2f * density,
+                    keyPaint
+                )
+                libraryChipTextPaint.color = if (selected) onAccentColor else panelSecondaryColor
+                canvas.drawText(
+                    label,
+                    (chipLeft + chipWidth / 2f) * density,
+                    chipCenterY + libraryChipTextPaint.textSize / 3f,
+                    libraryChipTextPaint
+                )
+                libraryChipTextPaint.color = panelTextColor
+            }
+            chipLeft += chipWidth + ClipboardPanelLayout.CHIP_GAP
+        }
+        val contentWidth = ClipboardPanelLayout.chipRailContentWidth(widths) + widthDp / 2f
+        clipboardChipScrollPx = clipboardChipScrollPx.coerceIn(0f, maxOf(0f, contentWidth - widthDp / 2f))
+    }
+
+    private fun drawClipboardCards(
+        canvas: Canvas,
+        widthDp: Float,
+        heightDp: Float,
+        state: ClipboardPanelState,
+        regions: ClipboardPanelLayout.Regions
+    ) {
+        val foldersVisible = clipboardFoldersVisible()
+        val count = state.clips.size
+        val listTopPx = regions.listTop * density
+        val listBottomPx = regions.listBottom * density
+        val cardPitch = (ClipboardPanelLayout.CARD_HEIGHT + ClipboardPanelLayout.CARD_GAP) * density
+        val first = maxOf(0, (clipboardScrollPx / cardPitch).toInt() - 1)
+        val last = min(
+            count - 1,
+            first + ((listBottomPx - listTopPx) / cardPitch).toInt() + 1
+        )
+        val cardLeft = ClipboardPanelLayout.GRID_H_PADDING * density
+        val cardWidth = (widthDp - 2 * ClipboardPanelLayout.GRID_H_PADDING) * density
+        for (index in first..last) {
+            val clip = state.clips[index]
+            val top = ClipboardPanelLayout.cardTop(heightDp, state.searchMode, foldersVisible, clipboardScrollPx, index) * density
+            if (top > listBottomPx || top + ClipboardPanelLayout.CARD_HEIGHT * density < listTopPx) continue
+            val pressed = clipboardPressedCard == index
+            drawLibraryTile(
+                canvas, cardLeft, top, cardWidth,
+                ClipboardPanelLayout.CARD_HEIGHT * density,
+                if (pressed) pressedColor else panelSurfaceColor,
+                pressed
+            )
+            drawClipboardCardContent(canvas, clip, cardLeft, top, cardWidth)
+        }
+        val maxScroll = ClipboardPanelLayout.maxScroll(heightDp, state.searchMode, foldersVisible, count) * density
+        clipboardScrollPx = clipboardScrollPx.coerceIn(0f, maxScroll)
+    }
+
+    private fun drawClipboardCardContent(canvas: Canvas, clip: ClipEntry, cardLeft: Float, cardTop: Float, cardWidth: Float) {
+        val pad = 12f * density
+        val actionZone = 2 * ClipboardPanelLayout.CARD_ACTION_SIZE * density + 8f * density
+        val textWidth = cardWidth - 2 * pad - actionZone
+
+        // Title row: pinned clips get an accent pin glyph before the title.
+        var textLeft = cardLeft + pad
+        if (clip.isPinned) {
+            keyGlyphPainter.draw(
+                canvas, KeyGlyph.PIN,
+                cardLeft + pad + 8f * density,
+                cardTop + 18f * density,
+                16f * density,
+                accentColor
+            )
+            textLeft += 22f * density
+        }
+        libraryChipTextPaint.textSize = ClipboardPanelLayout.TITLE_TEXT_SIZE * density
+        libraryChipTextPaint.color = panelTextColor
+        libraryChipTextPaint.textAlign = Paint.Align.LEFT
+        canvas.drawText(
+            fitClipboardText(clip.displayTitle, cardLeft + pad + textWidth - textLeft),
+            textLeft,
+            cardTop + 22f * density,
+            libraryChipTextPaint
+        )
+        // Body preview (2 lines).
+        libraryChipTextPaint.textSize = ClipboardPanelLayout.BODY_TEXT_SIZE * density
+        libraryChipTextPaint.color = panelSecondaryColor
+        val lines = wrapClipboardText(clip.content.replace('\n', ' '), textWidth, 2)
+        lines.forEachIndexed { lineIndex, line ->
+            canvas.drawText(
+                line,
+                cardLeft + pad,
+                cardTop + (40f + lineIndex * 15f) * density,
+                libraryChipTextPaint
+            )
+        }
+        // Meta row + action buttons.
+        libraryChipTextPaint.textSize = ClipboardPanelLayout.META_TEXT_SIZE * density
+        val meta = context.getString(
+            R.string.clipboard_meta_format,
+            clip.clipType.name.lowercase(),
+            clip.charCount,
+            clip.wordCount
+        ) + " · " + relativeClipboardTime(clip.timestampMs)
+        canvas.drawText(meta, cardLeft + pad, cardTop + 70f * density, libraryChipTextPaint)
+        libraryChipTextPaint.textAlign = Paint.Align.CENTER
+
+        val centerY = cardTop + ClipboardPanelLayout.CARD_HEIGHT * density / 2f
+        val pinCenterX = cardLeft + cardWidth - pad - ClipboardPanelLayout.CARD_ACTION_SIZE * density - 4f * density - ClipboardPanelLayout.CARD_ACTION_SIZE * density / 2f
+        val deleteCenterX = cardLeft + cardWidth - pad - ClipboardPanelLayout.CARD_ACTION_SIZE * density / 2f
+        keyGlyphPainter.draw(
+            canvas, KeyGlyph.PIN, pinCenterX, centerY, 20f * density,
+            if (clip.isPinned) accentColor else panelSecondaryColor
+        )
+        keyGlyphPainter.draw(
+            canvas, KeyGlyph.TRASH, deleteCenterX, centerY, 20f * density, panelSecondaryColor
+        )
+    }
+
+    private fun drawClipboardMessage(
+        canvas: Canvas,
+        widthDp: Float,
+        regions: ClipboardPanelLayout.Regions,
+        message: String
+    ) {
+        val centerY = (regions.listTop + regions.listBottom) / 2f * density
+        libraryChipTextPaint.textSize = ClipboardPanelLayout.EMPTY_TEXT_SIZE * density
+        libraryChipTextPaint.color = panelSecondaryColor
+        libraryChipTextPaint.textAlign = Paint.Align.CENTER
+        val lines = wrapClipboardText(message, (widthDp - 48f) * density, 3)
+        lines.forEachIndexed { index, line ->
+            canvas.drawText(
+                line,
+                widthDp / 2f * density,
+                centerY + (index - (lines.size - 1) / 2f) * 18f * density,
+                libraryChipTextPaint
+            )
+        }
+        libraryChipTextPaint.color = panelTextColor
+    }
+
+    private fun drawClipboardSearchKeyboard(canvas: Canvas, widthDp: Float, heightDp: Float, keyboardTop: Float) {
+        val usable = widthDp - 2 * ClipboardPanelLayout.SEARCH_KEYBOARD_VERTICAL_PADDING
+        val keyPitch = usable / ClipboardPanelLayout.SEARCH_KEYBOARD_COLUMNS
+        val pitchY = ClipboardPanelLayout.SEARCH_KEY_HEIGHT + ClipboardPanelLayout.SEARCH_KEY_GAP
+        for (rowIndex in 0 until ClipboardPanelLayout.SEARCH_KEYBOARD_ROWS) {
+            for (column in 0 until ClipboardPanelLayout.SEARCH_KEYBOARD_COLUMNS) {
+                val centerX = ClipboardPanelLayout.SEARCH_KEYBOARD_VERTICAL_PADDING +
+                    column * keyPitch + keyPitch / 2f
+                val centerY = keyboardTop + ClipboardPanelLayout.SEARCH_KEYBOARD_VERTICAL_PADDING +
+                    rowIndex * pitchY + ClipboardPanelLayout.SEARCH_KEY_HEIGHT / 2f
+                val hit = ClipboardPanelLayout.searchKeyAt(widthDp, heightDp, centerX, centerY)
+                    ?: continue
+                val label = when (hit) {
+                    is ClipboardPanelLayout.SearchKeyHit.Letter -> hit.letter.toString()
+                    ClipboardPanelLayout.SearchKeyHit.Backspace -> "⌫"
+                    ClipboardPanelLayout.SearchKeyHit.Space -> "space"
+                    ClipboardPanelLayout.SearchKeyHit.Done -> "✓"
+                }
+                val pressed = hit == clipboardPressedSearchKey
+                val leftPx = (ClipboardPanelLayout.SEARCH_KEYBOARD_VERTICAL_PADDING + column * keyPitch) * density
+                val topPx = (keyboardTop + ClipboardPanelLayout.SEARCH_KEYBOARD_VERTICAL_PADDING + rowIndex * pitchY) * density
+                keyPaint.color = if (pressed) pressedColor else panelSurfaceColor
+                canvas.drawRoundRect(
+                    leftPx, topPx,
+                    leftPx + (keyPitch - ClipboardPanelLayout.SEARCH_KEY_GAP) * density,
+                    topPx + ClipboardPanelLayout.SEARCH_KEY_HEIGHT * density,
+                    keyRadiusPx, keyRadiusPx, keyPaint
+                )
+                libraryChipTextPaint.textSize = if (label.length > 1) {
+                    (ClipboardPanelLayout.TITLE_TEXT_SIZE - 2f) * density
+                } else {
+                    ClipboardPanelLayout.TITLE_TEXT_SIZE * density
+                }
+                libraryChipTextPaint.color = panelTextColor
+                canvas.drawText(
+                    label,
+                    leftPx + (keyPitch - ClipboardPanelLayout.SEARCH_KEY_GAP) * density / 2f,
+                    topPx + ClipboardPanelLayout.SEARCH_KEY_HEIGHT * density / 2f + libraryChipTextPaint.textSize / 3f,
+                    libraryChipTextPaint
+                )
+            }
+        }
+    }
+
+    private fun drawClipboardBanner(canvas: Canvas, widthDp: Float, heightDp: Float, state: ClipboardPanelState) {
+        val banner = state.statusBanner ?: return
+        val bannerWidth = minOf(widthDp - 32f, 320f)
+        val left = (widthDp - bannerWidth) / 2f * density
+        val bottom = (heightDp - 12f) * density
+        val top = bottom - 32f * density
+        keyPaint.color = panelSurfaceColor
+        canvas.drawRoundRect(left, top, left + bannerWidth * density, bottom, 16f * density, 16f * density, keyPaint)
+        libraryChipTextPaint.textSize = ClipboardPanelLayout.BODY_TEXT_SIZE * density
+        libraryChipTextPaint.color = panelTextColor
+        libraryChipTextPaint.textAlign = Paint.Align.CENTER
+        canvas.drawText(
+            fitClipboardText(banner, bannerWidth * density - 24f * density),
+            widthDp / 2f * density,
+            (top + bottom) / 2f + libraryChipTextPaint.textSize / 3f,
+            libraryChipTextPaint
+        )
+        libraryChipTextPaint.textAlign = Paint.Align.CENTER
+    }
+
+    /** Truncates [text] with an ellipsis until it fits [maxWidthPx]. */
+    private fun fitClipboardText(text: String, maxWidthPx: Float): String {
+        if (libraryChipTextPaint.measureText(text) <= maxWidthPx) return text
+        var candidate = text
+        while (candidate.length > 1 && libraryChipTextPaint.measureText("$candidate…") > maxWidthPx) {
+            candidate = candidate.dropLast(1)
+        }
+        return "$candidate…"
+    }
+
+    /** Greedy word wrap into at most [maxLines] lines, ellipsizing the last. */
+    private fun wrapClipboardText(text: String, maxWidthPx: Float, maxLines: Int): List<String> {
+        val words = text.split(' ')
+        val lines = mutableListOf<String>()
+        var current = ""
+        for (word in words) {
+            val candidate = if (current.isEmpty()) word else "$current $word"
+            if (libraryChipTextPaint.measureText(candidate) <= maxWidthPx) {
+                current = candidate
+            } else {
+                if (current.isNotEmpty()) lines.add(current)
+                current = word
+                if (lines.size == maxLines) break
+            }
+        }
+        if (lines.size < maxLines && current.isNotEmpty()) lines.add(current)
+        if (lines.size == maxLines && lines.isNotEmpty()) {
+            lines[maxLines - 1] = fitClipboardText(lines[maxLines - 1], maxWidthPx)
+        }
+        return lines
+    }
+
+    /** Compact relative age for card meta rows (UI localization lands in Stage 8). */
+    private fun relativeClipboardTime(timestampMs: Long): String {
+        val delta = maxOf(0L, System.currentTimeMillis() - timestampMs)
+        val minutes = delta / 60_000L
+        return when {
+            minutes < 1 -> "now"
+            minutes < 60 -> "${minutes}m ago"
+            minutes < 60 * 24 -> "${minutes / 60}h ago"
+            else -> "${minutes / (60 * 24)}d ago"
+        }
+    }
+
+    private fun clipboardTouchDown(event: MotionEvent) {
+        val widthDp = width / density
+        val heightDp = height / density
+        val xDp = event.x / density
+        val yDp = event.y / density
+        touchDownX = event.x
+        touchDownY = event.y
+        clipboardLongPressTriggered = false
+        clipboardDragging = false
+        clipboardChipDragging = false
+        clipboardPressedCard = -1
+        clipboardPressedTab = null
+        clipboardPressedHeader = null
+        clipboardPressedChip = -1
+        clipboardPressedSearchKey = null
+
+        val state = clipboardPanelState
+        if (state.searchMode && yDp >= ClipboardPanelLayout.regions(heightDp, true, false).searchKeyboardTop) {
+            clipboardPressedSearchKey = ClipboardPanelLayout.searchKeyAt(widthDp, heightDp, xDp, yDp)
+            invalidate()
+            return
+        }
+        val header = ClipboardPanelLayout.headerHitAt(widthDp, xDp, yDp)
+        if (header != null) {
+            clipboardPressedHeader = header
+            invalidate()
+            return
+        }
+        val tab = ClipboardPanelLayout.tabAt(widthDp, xDp, yDp)
+        if (tab != null) {
+            clipboardPressedTab = tab
+            invalidate()
+            return
+        }
+        if (clipboardFoldersVisible()) {
+            val regions = ClipboardPanelLayout.regions(heightDp, state.searchMode, true)
+            val chipIndex = ClipboardPanelLayout.chipIndexAt(
+                clipboardChipWidthsDp(), clipboardChipScrollPx, xDp, yDp, regions.chipTop
+            )
+            if (chipIndex >= 0) {
+                clipboardPressedChip = chipIndex
+                clipboardChipScrollStartX = event.x
+                clipboardChipScrollStartPx = clipboardChipScrollPx
+                invalidate()
+                return
+            }
+        }
+        val cardIndex = ClipboardPanelLayout.cardIndexAt(
+            heightDp, state.searchMode, clipboardFoldersVisible(),
+            clipboardScrollPx, state.clips.size, xDp, yDp
+        )
+        if (cardIndex >= 0 && xDp <= widthDp - ClipboardPanelLayout.GRID_H_PADDING) {
+            clipboardPressedCard = cardIndex
+            clipboardScrollStartY = event.y
+            clipboardScrollStartPx = clipboardScrollPx
+            touchHandler.postDelayed(clipboardCardLongPress, longPressTimeoutMs)
+            invalidate()
+        }
+    }
+
+    private fun clipboardTouchMove(event: MotionEvent) {
+        val state = clipboardPanelState
+        val widthDp = width / density
+        val heightDp = height / density
+        val moved = hypot(event.x - touchDownX, event.y - touchDownY)
+        val slopPx = 8f * density
+        if (clipboardPressedCard >= 0 && moved > slopPx) {
+            touchHandler.removeCallbacks(clipboardCardLongPress)
+            clipboardPressedCard = -1
+            clipboardDragging = true
+            invalidate()
+        }
+        if (clipboardDragging) {
+            val regions = ClipboardPanelLayout.regions(heightDp, state.searchMode, clipboardFoldersVisible())
+            val contentHeight = state.clips.size *
+                (ClipboardPanelLayout.CARD_HEIGHT + ClipboardPanelLayout.CARD_GAP) * density
+            val viewport = (regions.listBottom - regions.listTop) * density
+            val maxScroll = maxOf(0f, contentHeight - viewport)
+            clipboardScrollPx = (clipboardScrollStartPx - (event.y - clipboardScrollStartY)).coerceIn(0f, maxScroll)
+            invalidate()
+            return
+        }
+        if (clipboardPressedChip >= 0 && moved > slopPx &&
+            abs(event.x - clipboardChipScrollStartX) > abs(event.y - touchDownY)
+        ) {
+            clipboardChipDragging = true
+            clipboardPressedChip = -1
+        }
+        if (clipboardChipDragging) {
+            val contentWidth = ClipboardPanelLayout.chipRailContentWidth(clipboardChipWidthsDp())
+            val maxScroll = maxOf(0f, contentWidth - widthDp + widthDp / 2f)
+            clipboardChipScrollPx =
+                (clipboardChipScrollStartPx - (event.x - clipboardChipScrollStartX) / density).coerceIn(0f, maxScroll)
+            invalidate()
+        }
+    }
+
+    private fun clipboardTouchUp(event: MotionEvent) {
+        val state = clipboardPanelState
+        val widthDp = width / density
+        val heightDp = height / density
+        val xDp = event.x / density
+        val yDp = event.y / density
+        val scrolled = clipboardDragging || clipboardChipDragging
+        touchHandler.removeCallbacks(clipboardCardLongPress)
+
+        if (state.searchMode && yDp >= ClipboardPanelLayout.regions(heightDp, true, false).searchKeyboardTop) {
+            val hit = ClipboardPanelLayout.searchKeyAt(widthDp, heightDp, xDp, yDp)
+            val pressed = clipboardPressedSearchKey
+            clipboardPressedSearchKey = null
+            if (!scrolled && hit != null && hit == pressed) {
+                handleClipboardSearchKey(hit)
+            }
+            invalidate()
+            return
+        }
+
+        val header = clipboardPressedHeader
+        clipboardPressedHeader = null
+        if (!scrolled && header != null && ClipboardPanelLayout.headerHitAt(widthDp, xDp, yDp) == header) {
+            when (header) {
+                ClipboardPanelLayout.HeaderHit.Close -> closeClipboardPanel()
+                ClipboardPanelLayout.HeaderHit.SearchPill -> {
+                    clipboardPanelState = ClipboardPanelReducer.toggleSearch(state, clipboardManager)
+                }
+                ClipboardPanelLayout.HeaderHit.Clear -> {
+                    clipboardManager.clearUnpinned()
+                    notifyClipboardChanged()
+                    clipboardPanelState = ClipboardPanelReducer.refresh(state, clipboardManager)
+                    showClipboardBanner(context.getString(R.string.clipboard_banner_cleared))
+                }
+            }
+            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            invalidate()
+            return
+        }
+
+        val tab = clipboardPressedTab
+        clipboardPressedTab = null
+        if (!scrolled && tab != null && ClipboardPanelLayout.tabAt(widthDp, xDp, yDp) == tab) {
+            clipboardPanelState = ClipboardPanelReducer.selectTab(state, tab, clipboardManager)
+            clipboardScrollPx = 0f
+            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            invalidate()
+            return
+        }
+
+        val chip = clipboardPressedChip
+        clipboardPressedChip = -1
+        if (!scrolled && chip >= 0) {
+            val folder = clipboardChipLabels().getOrNull(chip)
+            if (folder != null) {
+                clipboardPanelState = ClipboardPanelReducer.selectFolder(state, folder, clipboardManager)
+                clipboardScrollPx = 0f
+                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                invalidate()
+                return
+            }
+        }
+
+        val card = clipboardPressedCard
+        clipboardPressedCard = -1
+        if (!scrolled && !clipboardLongPressTriggered && card >= 0) {
+            val clip = state.clips.getOrNull(card)
+            val cardTop = ClipboardPanelLayout.cardTop(
+                heightDp, state.searchMode, clipboardFoldersVisible(), clipboardScrollPx, card
+            )
+            val action = if (clip != null) {
+                ClipboardPanelLayout.cardActionAt(widthDp, cardTop, xDp, yDp)
+            } else {
+                null
+            }
+            if (clip != null && action != null) {
+                when (action) {
+                    ClipboardPanelLayout.CardAction.BODY -> {
+                        // Tap = paste (docs/18 §12.1); the paste is undoable like any insert.
+                        inputTarget.sendText(clip.content)
+                        recordInsertedText(clip.content)
+                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        closeClipboardPanel()
+                        return
+                    }
+                    ClipboardPanelLayout.CardAction.PIN -> {
+                        clipboardManager.togglePin(clip.id)
+                        notifyClipboardChanged()
+                        clipboardPanelState = ClipboardPanelReducer.refresh(state, clipboardManager)
+                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    }
+                    ClipboardPanelLayout.CardAction.DELETE -> {
+                        clipboardManager.deleteClip(clip.id)
+                        notifyClipboardChanged()
+                        clipboardPanelState = ClipboardPanelReducer.refresh(state, clipboardManager)
+                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    }
+                }
+            }
+        }
+        clipboardLongPressTriggered = false
+        invalidate()
+    }
+
+    private fun handleClipboardSearchKey(hit: ClipboardPanelLayout.SearchKeyHit) {
+        val state = clipboardPanelState
+        clipboardPanelState = when (hit) {
+            is ClipboardPanelLayout.SearchKeyHit.Letter ->
+                ClipboardPanelReducer.updateQuery(state, state.query + hit.letter, clipboardManager)
+            ClipboardPanelLayout.SearchKeyHit.Backspace ->
+                ClipboardPanelReducer.updateQuery(state, state.query.dropLast(1), clipboardManager)
+            ClipboardPanelLayout.SearchKeyHit.Space ->
+                ClipboardPanelReducer.updateQuery(state, state.query + " ", clipboardManager)
+            ClipboardPanelLayout.SearchKeyHit.Done ->
+                ClipboardPanelReducer.toggleSearch(state, clipboardManager)
+        }
+        clipboardScrollPx = 0f
+        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+    }
+
+    private fun clipboardTouchCancel() {
+        touchHandler.removeCallbacks(clipboardCardLongPress)
+        clipboardPressedCard = -1
+        clipboardPressedTab = null
+        clipboardPressedHeader = null
+        clipboardPressedChip = -1
+        clipboardPressedSearchKey = null
+        clipboardDragging = false
+        clipboardChipDragging = false
+        clipboardLongPressTriggered = false
         invalidate()
     }
 
@@ -4190,6 +5072,9 @@ class KeyboardView(
 
         /** Disabled menu-item opacity (docs/18 §5: disabled = 38% alpha). */
         const val DISABLED_ITEM_ALPHA = 0.38f
+
+        /** Transient clipboard banner lifetime (docs/19 §5: undo/confirm banners). */
+        const val CLIPBOARD_BANNER_MS = 2500L
 
         /** Compact long-press popup metrics (owner request: small, low-profile windows). */
         const val POPUP_ITEM_SIZE_DP = 32f

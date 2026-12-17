@@ -10,13 +10,22 @@ import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
-import android.view.WindowManager
 import android.widget.PopupWindow
 import app.sanskript.theme.ColorUtils
 import app.sanskript.theme.ThemeTokens
 import kotlin.math.ceil
 import kotlin.math.max
 
+/**
+ * Floating long-press alternatives popup rendered in its own window ABOVE the keyboard
+ * (owner request CR-0012: popups appear upward, never downward; docs/18 §8 "overlay
+ * region above the keyboard, never clipped").
+ *
+ * The window is non-touchable and non-focusable: every motion event keeps streaming to
+ * [app.sanskript.keyboardview.KeyboardView], which owns slide-selection and release, so
+ * the popup never interrupts the gesture (ADR-0008 overlay ownership stays with the
+ * keyboard view; this window is only the visual surface).
+ */
 class LongPressPopup(
     private val context: Context,
     private val tokens: ThemeTokens,
@@ -25,7 +34,7 @@ class LongPressPopup(
     private var popupWindow: PopupWindow? = null
     private var popupView: LongPressPopupView? = null
     private var currentAlternatives: List<String> = emptyList()
-    var selectedIndex: Int = 0
+    var selectedIndex: Int = -1
         private set
 
     val isShowing: Boolean
@@ -38,12 +47,13 @@ class LongPressPopup(
         keyWidth: Float,
         keyHeight: Float,
         alternatives: List<String>,
-        initialIndex: Int = 0
+        initialIndex: Int = -1
     ) {
         dismiss()
         if (alternatives.isEmpty()) return
         currentAlternatives = alternatives
-        selectedIndex = initialIndex.coerceIn(0, alternatives.lastIndex)
+        // -1 = nothing highlighted: a plain release cancels instead of committing.
+        selectedIndex = initialIndex.coerceIn(-1, alternatives.lastIndex)
 
         val density = context.resources.displayMetrics.density
         val popupView = LongPressPopupView(context, tokens, alternatives, selectedIndex)
@@ -65,9 +75,13 @@ class LongPressPopup(
         val margin = (8 * density).toInt()
         desiredX = desiredX.coerceIn(margin, max(margin, screenWidth - popupWidth - margin))
 
+        // UPWARD, in screen coordinates: the space above the keyboard belongs to the
+        // host app window, so even the top number row gets its popup above the key —
+        // the in-view downward flip never happens here. The below-key fallback only
+        // applies when the key is so high on screen that no room exists above at all.
         var desiredY = (keyTopYOnScreen - popupHeight - 10 * density).toInt()
         if (desiredY < margin) {
-            desiredY = (parentY + anchorKeyY + keyHeight + 10 * density).toInt()
+            desiredY = (keyTopYOnScreen + keyHeight + 10 * density).toInt()
         }
 
         popupWindow = PopupWindow(
@@ -76,12 +90,19 @@ class LongPressPopup(
             ViewGroup.LayoutParams.WRAP_CONTENT,
             false
         ).apply {
-            isOutsideTouchable = true
+            isFocusable = false
+            isTouchable = false
+            isOutsideTouchable = false
             isClippingEnabled = false
+            // Official PopupWindow API (developer.android.com/reference/android/widget/
+            // PopupWindow): forces FLAG_LAYOUT_IN_SCREEN so x/y from getLocationOnScreen
+            // are absolute screen coordinates.
+            setIsLaidOutInScreen(true)
+            inputMethodMode = PopupWindow.INPUT_METHOD_NOT_NEEDED
             elevation = 16f * density
-            windowLayoutType = WindowManager.LayoutParams.TYPE_INPUT_METHOD
             if (parentView.windowToken != null) {
                 try {
+                    // Gravity.NO_GRAVITY == LEFT|TOP per the official docs.
                     showAtLocation(parentView, Gravity.NO_GRAVITY, desiredX, desiredY)
                 } catch (e: Exception) {
                     android.util.Log.e("LongPressPopup", "Failed to show popup window", e)
@@ -203,11 +224,13 @@ class LongPressPopup(
         fun indexFromRelativeCoords(relX: Float, relY: Float): Int {
             val innerX = relX - paddingPx
             val innerY = relY - paddingPx
-            val col = (innerX / itemWidthPx).toInt().coerceIn(0, cols - 1)
-            val row = (innerY / itemHeightPx).toInt().coerceIn(0, rows - 1)
+            if (innerX < 0f || innerY < 0f) return -1
+            val col = (innerX / itemWidthPx).toInt()
+            val row = (innerY / itemHeightPx).toInt()
+            if (col !in 0 until cols || row !in 0 until rows) return -1
 
             val idx = if (rows == 1) col else row * cols + col
-            return if (idx in alternatives.indices) idx else alternatives.lastIndex
+            return if (idx in alternatives.indices) idx else -1
         }
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {

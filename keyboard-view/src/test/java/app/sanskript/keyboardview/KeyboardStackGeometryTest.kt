@@ -15,11 +15,13 @@ class KeyboardStackGeometryTest {
     @Test
     fun allPresetsMatchDocumentedStackHeights() {
         // CR-0004: Balanced hides R2/R3/R9; the other portrait preset baselines stay intact.
+        // CR-0012: the gap above the number row grows 5dp -> 8dp (owner request), lifting
+        // every preset baseline by 3dp.
         val expected = mapOf(
-            KeyboardPreset.COMFORT to 415.0,
-            KeyboardPreset.BALANCED to 305.0,
-            KeyboardPreset.MINIMAL to 339.0,
-            KeyboardPreset.FOCUS to 299.0
+            KeyboardPreset.COMFORT to 418.0,
+            KeyboardPreset.BALANCED to 308.0,
+            KeyboardPreset.MINIMAL to 342.0,
+            KeyboardPreset.FOCUS to 302.0
         )
 
         for ((preset, expectedHeight) in expected) {
@@ -38,11 +40,12 @@ class KeyboardStackGeometryTest {
     fun portraitStacksRenderAtTheirBaselineOnModernPhones() {
         // CR-0004: on a modern tall phone the portrait presets must size the stack at
         // (or within a few dp of) the docs/01 §3 baseline so letter rows render at
-        // their 44dp token height with full 7dp gaps instead of being squeezed.
+        // their 44dp token height with full gaps instead of being squeezed.
+        // CR-0012: Balanced baseline is 308dp after the number-row gap increase.
         val balanced = KeyboardStackGeometry.measure(411.0, 914.0, KeyboardPreset.BALANCED, ThemeTokens.paper())
         assertTrue(
-            "BALANCED stack ${balanced.stackHeightDp} should approach its 305dp baseline",
-            balanced.stackHeightDp >= 305.0 * 0.99
+            "BALANCED stack ${balanced.stackHeightDp} should approach its 308dp baseline",
+            balanced.stackHeightDp >= 308.0 * 0.99
         )
         val letterRow = balanced.rowHeightsDp[5]
         assertTrue("Letter row $letterRow must stay substantial", letterRow >= 43.0)
@@ -117,7 +120,7 @@ class KeyboardStackGeometryTest {
 
         assertEquals(expectedRows, portrait.visibleRows)
         assertEquals(expectedRows, landscape.visibleRows)
-        assertEquals(305.0, KeyboardStackGeometry.measure(411.0, 0.0, KeyboardPreset.BALANCED, ThemeTokens.paper()).stackHeightDp, 0.001)
+        assertEquals(308.0, KeyboardStackGeometry.measure(411.0, 0.0, KeyboardPreset.BALANCED, ThemeTokens.paper()).stackHeightDp, 0.001)
     }
 
     @Test

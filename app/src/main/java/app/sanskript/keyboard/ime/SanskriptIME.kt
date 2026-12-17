@@ -15,12 +15,15 @@ import app.sanskript.ime.BackPressHierarchy
 import app.sanskript.ime.ImeBackLayer
 import app.sanskript.ime.EnterActionResolver
 import app.sanskript.ime.InputConnectionTarget
+import app.sanskript.clipboard.ClipboardStore
+import app.sanskript.clipboard.SystemClipboardBridge
 import app.sanskript.keyboardlayouts.KeyboardLayout
 import app.sanskript.keyboardlayouts.KeyboardLayoutParser
 import app.sanskript.keyboardlayouts.LayoutFormatException
 import app.sanskript.keyboardview.KeyboardView as RendererKeyboardView
 import app.sanskript.theme.ColorUtils
 import app.sanskript.theme.ThemeTokens
+import java.io.File
 import java.io.IOException
 import java.util.concurrent.Executors
 
@@ -34,14 +37,25 @@ class SanskriptIME : InputMethodService() {
         Thread(runnable, "SanskriptLayoutLoader").apply { isDaemon = true }
     }
     private var destroyed = false
+    private var currentSecureField = false
+
+    // --- Clipboard (CR-0012, CL01/CL02/CL09): local persistence + system bridge --------
+    private val clipboardExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "SanskriptClipboard").apply { isDaemon = true }
+    }
+    private val clipboardStore: ClipboardStore by lazy {
+        ClipboardStore(File(filesDir, "clipboard"))
+    }
+    private var clipboardBridge: SystemClipboardBridge? = null
     private val backPressHierarchy by lazy {
         BackPressHierarchy(
             mapOf(
-                // CR-0012: the Backspace editing menu dismisses first, then the universal
-                // library panel closes (detail → search → panel) before the keyboard
-                // itself hides (docs/12 §9, K07).
+                // CR-0012: overlays dismiss top-down — Backspace editing menu, then the
+                // Clipboard panel, then the universal library panel (detail → search →
+                // panel) before the keyboard itself hides (docs/12 §9, K07).
                 ImeBackLayer.HUB_OR_MODE to {
                     (rendererKeyboardView?.handleBackspaceMenuBack() ?: false) ||
+                        (rendererKeyboardView?.handleClipboardBack() ?: false) ||
                         (rendererKeyboardView?.handleLibraryBack() ?: false)
                 },
                 ImeBackLayer.KEYBOARD to {
@@ -105,6 +119,8 @@ class SanskriptIME : InputMethodService() {
 
     override fun onDestroy() {
         destroyed = true
+        stopClipboardCapture()
+        clipboardExecutor.shutdownNow()
         layoutLoader.shutdownNow()
         super.onDestroy()
     }
@@ -140,12 +156,105 @@ class SanskriptIME : InputMethodService() {
         renderer.shiftState.autoCapitalizeEnabled = shouldAutoCapitalizeField(editorInfo)
         // Editing history never crosses fields; secure fields disable it entirely
         // (owner spec §5: history never restores unrelated text; K10 no key logging).
-        renderer.onEditorFieldChanged(isSecureEditorField(editorInfo))
+        currentSecureField = isSecureEditorField(editorInfo)
+        renderer.onEditorFieldChanged(currentSecureField)
+        // Clipboard privacy gate (CL09/K10): secure fields never capture or display.
+        renderer.clipboardManager.captureEnabled = !currentSecureField
+        renderer.setClipboardPrivacy(currentSecureField)
+        startClipboardCapture(renderer)
         pushEnterAction(editorInfo)
         // Spacebar language indicator (CR-0004): the actual languages of the active
         // stack. The bundled default layout types English; multilingual layouts append
         // their codes ("FR • EN") when language switching lands (Stage 8).
         renderer.spacebarLabel = "EN"
+    }
+
+    override fun onFinishInputView(finishingInput: Boolean) {
+        super.onFinishInputView(finishingInput)
+        stopClipboardCapture()
+    }
+
+    override fun onFinishInput() {
+        super.onFinishInput()
+        stopClipboardCapture()
+    }
+
+    /**
+     * Starts system-clipboard observation while the IME is active and reads the current
+     * primary clip once on open (docs/05 §CL: background reads are restricted to the
+     * default IME, so capture only runs while this IME lives; missed clips while the
+     * process was killed are a documented platform limitation).
+     */
+    private fun startClipboardCapture(renderer: RendererKeyboardView) {
+        val bridge = ensureClipboardBridge(renderer)
+        renderer.clipboardManager.pruneExpired()
+        if (!currentSecureField) {
+            bridge.startListening()
+            bridge.captureNow()
+        }
+        renderer.refreshClipboardPanel()
+    }
+
+    private fun stopClipboardCapture() {
+        clipboardBridge?.stopListening()
+        persistClipboard()
+    }
+
+    private fun ensureClipboardBridge(renderer: RendererKeyboardView): SystemClipboardBridge {
+        clipboardBridge?.let { return it }
+        val bridge = SystemClipboardBridge(this) { capture ->
+            mainHandler.post {
+                if (destroyed) return@post
+                val view = rendererKeyboardView ?: return@post
+                val saved = view.clipboardManager.addClip(
+                    text = capture.plainText,
+                    htmlText = capture.htmlText,
+                    extraIsSensitive = capture.isSensitive,
+                    isSecureField = currentSecureField
+                )
+                if (saved != null) {
+                    view.refreshClipboardPanel()
+                    persistClipboard()
+                }
+            }
+        }
+        clipboardBridge = bridge
+        renderer.attachClipboardBridge(bridge)
+        return bridge
+    }
+
+    /** Persists the clipboard snapshot off the main thread (atomic, checksummed). */
+    private fun persistClipboard() {
+        val view = rendererKeyboardView ?: return
+        val snapshot = view.clipboardManager.exportSnapshot()
+        val timestamp = view.clipboardManager.lastKnownTimestampMs()
+        clipboardExecutor.execute {
+            try {
+                clipboardStore.save(snapshot, timestamp)
+            } catch (error: IOException) {
+                Log.e(TAG, "Clipboard snapshot could not be persisted", error)
+            }
+        }
+    }
+
+    /** Loads the persisted clipboard history into the renderer (off the main thread). */
+    private fun restoreClipboard(renderer: RendererKeyboardView) {
+        clipboardExecutor.execute {
+            val snapshot = try {
+                clipboardStore.load()
+            } catch (error: RuntimeException) {
+                Log.e(TAG, "Clipboard snapshot could not be read", error)
+                return@execute
+            }
+            mainHandler.post {
+                if (destroyed) return@post
+                renderer.clipboardManager.restoreSnapshot(
+                    snapshot.entries,
+                    snapshot.lastKnownTimestampMs
+                )
+                renderer.refreshClipboardPanel()
+            }
+        }
     }
 
     /**
@@ -218,7 +327,14 @@ class SanskriptIME : InputMethodService() {
             },
             onDismissKeyboard = { requestHideSelf(0) }
         )
-            .also { rendererKeyboardView = it }
+            .also { renderer ->
+                rendererKeyboardView = renderer
+                // Clipboard (CR-0012): restore persisted history, attach the system
+                // bridge, and persist after every panel mutation.
+                renderer.onClipboardChanged = { persistClipboard() }
+                ensureClipboardBridge(renderer)
+                restoreClipboard(renderer)
+            }
     }
 
     private fun applyNavigationBarColor(tokens: ThemeTokens) {

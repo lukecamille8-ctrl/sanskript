@@ -11,4 +11,25 @@
     <string name="backspace_menu_redo">Redo</string>
     <string name="backspace_menu_delete_word">Delete word</string>
     <string name="backspace_menu_talkback">Backspace editing menu: Undo, Redo, Delete word</string>
+    <string name="clipboard_panel_title">Clipboard</string>
+    <string name="clipboard_tab_recent">Recent</string>
+    <string name="clipboard_tab_pins">Pins</string>
+    <string name="clipboard_tab_folders">Folders</string>
+    <string name="clipboard_search_hint">Search clips</string>
+    <string name="clipboard_search_label">Search</string>
+    <string name="clipboard_clear_unpinned">Clear</string>
+    <string name="clipboard_close">Close clipboard</string>
+    <string name="clipboard_empty_recent">Nothing copied yet — clips you copy appear here</string>
+    <string name="clipboard_empty_pins">No pinned clips — tap the pin on a clip to keep it</string>
+    <string name="clipboard_empty_folder">No clips in this folder</string>
+    <string name="clipboard_empty_search">No clips match this search</string>
+    <string name="clipboard_privacy_locked">Clipboard is off in this private field — nothing is stored</string>
+    <string name="clipboard_banner_saved_selection">Selection saved to clipboard</string>
+    <string name="clipboard_banner_cleared">Unpinned clips cleared</string>
+    <string name="clipboard_banner_copied">Copied to system clipboard</string>
+    <string name="clipboard_pin">Pin clip</string>
+    <string name="clipboard_unpin">Unpin clip</string>
+    <string name="clipboard_delete">Delete clip</string>
+    <string name="clipboard_paste">Paste clip</string>
+    <string name="clipboard_meta_format">%1$s · %2$d chars · %3$d words</string>
 </resources>

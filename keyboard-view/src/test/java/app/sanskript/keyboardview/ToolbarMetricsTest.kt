@@ -51,9 +51,29 @@ class ToolbarMetricsTest {
             val chip = ToolbarMetrics.micPx(rowHeightPx = row, slotWidthPx = slot)
             assertTrue("mic chip $chip must fit row $row", chip <= row)
             assertTrue("mic chip $chip must fit slot $slot", chip <= slot)
-            assertEquals(row * 0.86f, chip, 0.01f)
+            assertEquals(row * 0.90f, chip, 0.01f)
         }
-        assertEquals(0.90f, ToolbarMetrics.MIC_GLYPH_RATIO, 0.0001f)
-        assertTrue(ToolbarMetrics.MIC_HEIGHT_RATIO > 0.74f)
+        assertEquals(0.92f, ToolbarMetrics.MIC_GLYPH_RATIO, 0.0001f)
+        assertTrue(ToolbarMetrics.MIC_HEIGHT_RATIO > 0.86f)
+    }
+
+    @Test
+    fun menuGlyphIsLargerThanStandardGlyphs() {
+        val phones = listOf(30f to 50.6f, 33.9f to 57.9f, 40f to 63.1f)
+        phones.forEach { (row, slot) ->
+            val menu = ToolbarMetrics.menuPx(rowHeightPx = row, slotWidthPx = slot)
+            assertTrue("menu $menu must exceed the standard glyph", menu > ToolbarMetrics.glyphPx(row, slot))
+            assertTrue("menu $menu must fit row $row", menu <= row)
+            assertTrue("menu $menu must fit slot $slot", menu <= slot)
+        }
+        assertEquals(0.86f, ToolbarMetrics.MENU_HEIGHT_RATIO, 0.0001f)
+    }
+
+    @Test
+    fun aiInkGainStaysUntouchedWhileOtherIconsGetLighter() {
+        // Owner (CR-0012): icons render less bold, but the AI mark stays exactly the same.
+        assertEquals(0.90f, ToolbarMetrics.MATERIAL_INK_GAIN, 0.0001f)
+        assertEquals(0.82f, ToolbarMetrics.MATERIAL_INK_GAIN_LIGHT, 0.0001f)
+        assertTrue(ToolbarMetrics.MATERIAL_INK_GAIN_LIGHT < ToolbarMetrics.MATERIAL_INK_GAIN)
     }
 }

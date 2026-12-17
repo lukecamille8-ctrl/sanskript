@@ -41,6 +41,7 @@ dependencies {
     implementation(project(":ime"))
     implementation(project(":keyboard-layouts"))
     implementation(project(":keyboard-view"))
+    implementation(project(":clipboard"))
     implementation(project(":theme"))
     implementation(project(":engine-text"))
     implementation(platform(libs.androidx.compose.bom))

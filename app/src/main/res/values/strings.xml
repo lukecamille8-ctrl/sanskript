@@ -8,4 +8,15 @@
     <string name="action_choose_keyboard">Choose Keyboard</string>
     <string name="test_field_hint">Tap here to test Sanskript keyboard…</string>
     <string name="test_area_title">Test Typing Area</string>
+    <string name="feature_list_title">Active features</string>
+    <string name="feature_status_active">Active</string>
+    <string name="feature_clipboard_name">Clipboard Manager</string>
+    <string name="feature_clipboard_detail_empty">History, pins and folders — nothing stored yet</string>
+    <string name="feature_clipboard_detail_count">History, pins and folders — %1$d clips stored locally</string>
+    <string name="feature_editing_name">Backspace Editing Center</string>
+    <string name="feature_editing_detail">Tap deletes, hold repeats, swipe up for Undo · Redo · Delete word</string>
+    <string name="feature_library_name">Universal Library</string>
+    <string name="feature_library_detail">Characters, symbols and emoji from pinned Unicode data</string>
+    <string name="feature_calculator_name">Scientific Calculator</string>
+    <string name="feature_calculator_detail">Bimanual keypad with history, memory and function drawers</string>
 </resources>
