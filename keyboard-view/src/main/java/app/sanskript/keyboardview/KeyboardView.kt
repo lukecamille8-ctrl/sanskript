@@ -185,7 +185,7 @@ object KeyboardStackGeometry {
                 // reference height. Other presets keep their documented stack proportions.
                 when (preset) {
                     KeyboardPreset.COMFORT -> 0.46
-                    KeyboardPreset.BALANCED -> 0.334
+                    KeyboardPreset.BALANCED -> 0.337
                     KeyboardPreset.MINIMAL -> 0.37
                     KeyboardPreset.FOCUS -> 0.33
                 }
@@ -202,7 +202,9 @@ object KeyboardStackGeometry {
         }
         val horizontalScale = if (heightDp > 0.0) usableWidthDp / REFERENCE_WIDTH_DP else 1.0
         val sidePaddingDp = geometry.sidePadding * horizontalScale
-        val keySpacingDp = tokens.shape.keySpacing * horizontalScale * 0.88
+        // CR-0012: key spacing comes straight from the theme token (the former
+        // undocumented *0.88 multiplier lives in the tokens now).
+        val keySpacingDp = tokens.shape.keySpacing * horizontalScale
         val handleStripHeightDp = geometry.handleStripHeight * verticalScale
         val bottomPaddingDp = geometry.bottomPadding * verticalScale
 
@@ -578,6 +580,18 @@ class KeyboardView(
         textAlign = Paint.Align.CENTER
         isFakeBoldText = false
         strokeWidth = 0f
+        // CR-0012 (owner request): less-bold key ink. Consumes the theme typography
+        // weight token (Paper ships 300); API 28+ maps the weight exactly, older
+        // platforms fall back to the regular sans-serif face.
+        typeface = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            android.graphics.Typeface.create(
+                android.graphics.Typeface.SANS_SERIF,
+                tokens.typography.weight.coerceIn(1, 1000),
+                false
+            )
+        } else {
+            android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
+        }
     }
     private val keyColor = ColorUtils.toArgbInt(tokens.colors.keyBackground)
     private val functionColor = ColorUtils.toArgbInt(tokens.colors.functionKeyBackground)
@@ -3253,13 +3267,16 @@ class KeyboardView(
         val contentWidth = (measurement.contentWidthDp * density).toFloat()
         val slotWidth = contentWidth / DefaultToolbar.SLOT_COUNT
         val glyphPx = ToolbarMetrics.glyphPx(height, slotWidth)
+        val menuPx = ToolbarMetrics.menuPx(height, slotWidth)
         val micPx = ToolbarMetrics.micPx(height, slotWidth)
         val direction = layoutDirection
         DefaultToolbar.slots.forEachIndexed { index, tool ->
             // Seven evenly distributed slots (owner brief §2C): identical glyph boxes
-            // and vertical alignment everywhere except the microphone's round chip.
+            // and vertical alignment everywhere except the anchored Menu grid and the
+            // microphone's round chip, which the owner asked to render bigger (CR-0012).
             val size = when (tool) {
                 ToolbarTool.MIC -> micPx * ToolbarMetrics.MIC_GLYPH_RATIO
+                ToolbarTool.MENU -> menuPx
                 else -> glyphPx
             }
             toolbarPainter.draw(

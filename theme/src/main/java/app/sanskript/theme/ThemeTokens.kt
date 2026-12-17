@@ -27,7 +27,9 @@ data class ThemeColors(
 data class ThemeShape(
     val keyRadius: Double = 8.0,
     val keyRadiusHeightRatio: Double = 0.16,
-    val keySpacing: Double = 4.0,
+    // CR-0012 (owner request): tighter gaps so keycaps occupy more of the row. The
+    // former hard-coded 0.88 geometry multiplier is now expressed as tokens.
+    val keySpacing: Double = 3.5,
     val rowSpacing: Double = 6.0,
     val keyBorderWidth: Double = 0.0,
     val keyShadow: Double = 0.0,
@@ -38,7 +40,9 @@ data class ThemeTypography(
     val fontFamily: String = "system",
     val fontAsset: String = "",
     val keyTextSize: Double = 22.0,
-    val weight: Int = 500
+    // CR-0012 (owner request): less-bold key ink. Consumed by KeyboardView to build the
+    // legend typeface (API 28+ exact weight; older APIs fall back to regular sans-serif).
+    val weight: Int = 400
 )
 
 data class ThemeSPanel(
@@ -77,9 +81,10 @@ data class ThemeKeyboardGeometry(
     val handleThickness: Double = 3.0,
     // docs/01 §3 row budget: R1 40, R2 36, R3 40, R4 38, R5–R7 44, R8 44, R9 30.
     val rowHeights: List<Double> = listOf(40.0, 36.0, 40.0, 38.0, 44.0, 44.0, 44.0, 44.0, 30.0),
-    // Vertical breathing room (CR-0004): 7dp between key rows, 5dp above the number
-    // row, 4dp before the sparse arrow row. Sums to 36; Comfort ≈ 414dp.
-    val rowGaps: List<Double> = listOf(0.0, 0.0, 5.0, 7.0, 7.0, 7.0, 7.0, 4.0),
+    // Vertical breathing room (CR-0004, refined CR-0012): 7dp between key rows, 8dp
+    // above the number row (owner request: slightly more air between toolbar/suggestions
+    // and the digits), 4dp before the sparse arrow row. Comfort ≈ 418dp.
+    val rowGaps: List<Double> = listOf(0.0, 0.0, 8.0, 7.0, 7.0, 7.0, 7.0, 4.0),
     val sidePadding: Double = 3.0,
     val bottomPadding: Double = 4.0,
     val letterColumns: Int = 10,
@@ -138,8 +143,8 @@ data class ThemeTokens(
                 spanelSecondaryText = "#5A5756",
                 danger = "#F3767D"
             ),
-            shape = ThemeShape(keyRadius = 13.0, keySpacing = 5.0),
-            typography = ThemeTypography(keyTextSize = 24.0, weight = 500)
+            shape = ThemeShape(keyRadius = 13.0, keySpacing = 4.5),
+            typography = ThemeTypography(keyTextSize = 24.0, weight = 300)
         )
 
         /** Creates the built-in system appearance tokens for the current Android light/dark mode. */
