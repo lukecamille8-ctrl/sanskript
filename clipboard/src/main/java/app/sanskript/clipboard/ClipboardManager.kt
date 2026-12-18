@@ -27,8 +27,14 @@ class ClipboardManager(
     /**
      * Captures [text] into clipboard history after running privacy/sensitive checks.
      *
+     * Oversized clips are refused, never truncated: persisting content above
+     * [MAX_CLIP_BYTES] would exceed the store's read guard and make the next
+     * [ClipboardStore.load] reject the whole history file, pins included. An
+     * [htmlText] payload above the cap is dropped (the clip falls back to plain
+     * text) rather than losing the clip entirely.
+     *
      * @return The newly saved [ClipEntry], or `null` if capture is disabled, blocked by
-     *   [SensitiveContentDetector], or blank.
+     *   [SensitiveContentDetector], blank, or above [MAX_CLIP_BYTES].
      */
     fun addClip(
         text: String,
@@ -53,6 +59,10 @@ class ClipboardManager(
 
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return null
+        if (trimmed.toByteArray(Charsets.UTF_8).size > MAX_CLIP_BYTES) return null
+        val safeHtml = htmlText?.takeIf {
+            it.isNotBlank() && it.toByteArray(Charsets.UTF_8).size <= MAX_CLIP_BYTES
+        }
 
         val now = clock()
         val hash = sha256Hex(trimmed)
@@ -83,7 +93,7 @@ class ClipboardManager(
             id = existing?.id ?: nextId(now),
             content = trimmed,
             title = preservedTitle,
-            htmlText = htmlText?.takeIf { it.isNotBlank() },
+            htmlText = safeHtml,
             clipType = detectedType,
             timestampMs = now,
             expiresAtMs = if (preservedPinned || historyRetentionMs == null) null else now + historyRetentionMs,
@@ -273,6 +283,13 @@ class ClipboardManager(
 
     companion object {
         const val DEFAULT_MAX_CAPACITY: Int = 250
+
+        /**
+         * Refusal cap per clip in UTF-8 bytes. Generous on purpose (CL01 forbids a tiny
+         * fixed cap) while staying below [ClipboardStore] `MAX_STRING_BYTES` so the
+         * persisted file always round-trips.
+         */
+        const val MAX_CLIP_BYTES: Int = 1_000_000
         const val DEFAULT_HISTORY_RETENTION_MS: Long = 24L * 60L * 60L * 1000L
         const val CLOCK_SKEW_TOLERANCE_MS: Long = 5L * 60L * 1000L
         private val WHITESPACE_REGEX = Regex("\\s+")

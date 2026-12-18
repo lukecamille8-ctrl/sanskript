@@ -16,7 +16,7 @@
 | Empty favorites | Both | Wired | `"Save characters or expressions to reach them quickly."` |
 | Empty default | Both | Wired | `"Nothing here yet — pick a category above."` |
 | Missing glyph | Characters | Wired (`Paint.hasGlyph` cache) | Honest `U+XXXX` code-point placeholder |
-| Insertion success | Both | Wired (`drawLibraryInsertedFeedback`) | Quiet transient `"Inserted"` pill (1200 ms), panel stays open |
+| Insertion success | Both | Wired (`drawLibraryInsertedFeedback`) | Grid tap: pressed-state + haptic only. Detail-sheet `Insert`: quiet transient `"Inserted"` pill (1200 ms) anchored to the detail sheet; panel stays open |
 | Insertion failure | Both | Partial (`onInsert` returns `false`, recents NOT recorded) | Error banner/copy recovery pending |
 | Detail sheet open | Both | Wired | Preview, name, code point(s), `Insert` / `Copy` / `Favorite` (`48dp` tall) |
 | First-open onboarding | Both | Not started (Rev 5/6 follow-up) | Separate flows for Characters & Visuals |

@@ -42,6 +42,8 @@
     </plurals>
     <string name="library_tab_characters">Characters &amp; Symbols</string>
     <string name="library_tab_visuals">Visuals &amp; Expressions</string>
+    <string name="library_chip_recent">Recent</string>
+    <string name="library_chip_favorites">Favorites</string>
     <string name="library_search_characters">Search chars</string>
     <string name="library_search_visuals">Search emoji</string>
     <string name="library_empty_recent">Your recently inserted items will appear here.</string>

@@ -131,7 +131,7 @@ class MainActivity : ComponentActivity() {
         val statusView = TextView(this).apply {
             text = getString(R.string.feature_status_active)
             textSize = 12f
-            setTextColor(0xFF2E7D32.toInt())
+            setTextColor(getColor(R.color.feature_status_active))
         }
         val detailView = TextView(this).apply {
             text = detail

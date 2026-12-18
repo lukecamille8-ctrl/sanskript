@@ -206,6 +206,34 @@ object ClipboardPanelLayout {
         return if (index in 0 until cardCount) index else -1
     }
 
+    /**
+     * Least-recently-used memo for [wrapText] results keyed by text + width + line limits.
+     * Card drawing re-runs every frame while only the scroll changes, so recomputing the
+     * wrap (with its per-character shrink loops) per frame is wasted work (AGENTS hot-path
+     * rule). Pure Kotlin, UI-thread only — no Android types, matching this object's contract.
+     */
+    class WrapMemo(private val maxEntries: Int = 128) {
+        private val cache = object : LinkedHashMap<String, List<String>>(32, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<String>>): Boolean =
+                size > maxEntries
+        }
+
+        /** Cached [wrapText] result for the exact argument tuple, computed on miss. */
+        fun getOrWrap(
+            text: String,
+            maxWidth: Float,
+            maxLines: Int,
+            firstLineMaxWidth: Float = maxWidth,
+            measureWidth: (String) -> Float
+        ): List<String> {
+            val key = "$text\u0000$maxWidth\u0000$maxLines\u0000$firstLineMaxWidth"
+            cache[key]?.let { return it }
+            val lines = wrapText(text, maxWidth, maxLines, firstLineMaxWidth, measureWidth)
+            cache[key] = lines
+            return lines
+        }
+    }
+
     /** Fits [text] to [maxWidth] with a trailing ellipsis when it overflows. */
     fun fitText(text: String, maxWidth: Float, measureWidth: (String) -> Float): String {
         if (maxWidth <= 0f || text.isEmpty()) return ""

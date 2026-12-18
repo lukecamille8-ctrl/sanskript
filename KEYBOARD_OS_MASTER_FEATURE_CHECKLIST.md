@@ -56,7 +56,7 @@ required device matrix. Anything unverified is labeled as such.
 | Category chips + drag, per-tab session memory (query/scroll) | §6.1 | implemented | Reducer + layout hit tests |
 | Search pill → inline search keyboard (letters/digits/backspace/done) | §6.2 | implemented | Layout hit tests incl. done/backspace column |
 | Search debouncing + stale-result rejection | §6.2 | implemented | 150 ms, generation tags |
-| Tap-to-insert exact text, panel stays open | §6.2, §69.5 | implemented | `onInsert` commit path + quiet `Inserted` pill + Undo tracking; device check pending |
+| Tap-to-insert exact text, panel stays open | §6.2, §69.5 | implemented | `onInsert` commit path + grid pressed-state/haptic (detail-sheet `Inserted` pill) + Undo tracking; device check pending |
 | Recents (FIFO 50) + per-tab favorites | §7 | implemented | `UserLibraryStore`; unit tests pass |
 | Detail sheet: preview, Insert/Copy/Favorite, exact-payload copy | §6.4, §74.1 | implemented | `48dp` tall action buttons; localized strings |
 | Long-press grid → detail | §6.4 | implemented | |

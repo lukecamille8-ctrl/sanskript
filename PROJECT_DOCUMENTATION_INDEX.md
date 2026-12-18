@@ -3,7 +3,7 @@
 This index inventories all Markdown documentation files in the Sanskript™ project in compliance with Gate 0 review protocols.
 
 ## Inventory Summary
-- **Total Markdown Documents Discovered**: 82 (including Revision 6 §84 deliverables, CR-0012/CR-0013, and ADR-0011/ADR-0012)
+- **Total Markdown Documents Discovered**: 83 (including Revision 6 §84 deliverables, CR-0012/CR-0013, and ADR-0011/ADR-0012)
 - **Total Documents Reviewed**: 82
 - **Inaccessible / Excluded**: 0 (Git internals excluded)
 
@@ -69,6 +69,7 @@ This index inventories all Markdown documentation files in the Sanskript™ proj
 | `docs/26_WORKSHOP_SYSTEM.md` | Workshop system | Customization and user tooling |
 | `docs/27_SPANEL_AI_CHAT_AND_IMAGES.md` | S-Panel AI chat specs | On-device AI integration and panels |
 | `docs/CHANGELOG.md` | Changelog | Version history |
+| `docs/PRIVACY_DATA_MAP.md` | Data inventory | Persisted stores, backup behavior, logging policy |
 | `docs/CHANGE_REQUESTS/CR-0001-keyboard-reference-design.md` | Change request | Initial reference keyboard design |
 | `docs/CHANGE_REQUESTS/CR-0002-keyboard-reference-alignment.md` | Change request | Paper theme and reference alignment |
 | `docs/CHANGE_REQUESTS/CR-0003-enter-system-and-transparent-suggestions.md` | Change request | Enter behavior and suggestion-strip appearance |

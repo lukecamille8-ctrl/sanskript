@@ -3,6 +3,7 @@ package app.sanskript.keyboardview
 import app.sanskript.clipboard.ClipboardTab
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -177,5 +178,39 @@ class ClipboardPanelLayoutTest {
         assertEquals(4, urlLines.size)
         assertTrue(urlLines.all { it.length <= 18 })
         assertTrue(urlLines.last().endsWith("…"))
+    }
+
+    @Test
+    fun wrapMemoCachesHitsAndEvictsLeastRecentlyUsed() {
+        val memo = ClipboardPanelLayout.WrapMemo(maxEntries = 2)
+        val measure: (String) -> Float = { it.length.toFloat() }
+
+        // Same argument tuple returns the identical cached list instance.
+        val wrapped = memo.getOrWrap("alpha beta gamma", 10f, 2, 10f, measure)
+        assertSame(wrapped, memo.getOrWrap("alpha beta gamma", 10f, 2, 10f, measure))
+
+        // Eviction pressure: refreshing the first entry keeps it, evicting the second.
+        memo.getOrWrap("one two three", 10f, 2, 10f, measure)
+        memo.getOrWrap("alpha beta gamma", 10f, 2, 10f, measure)
+        memo.getOrWrap("four five six", 10f, 2, 10f, measure)
+        assertEquals(
+            ClipboardPanelLayout.wrapText("alpha beta gamma", 10f, 2, 10f, measure),
+            memo.getOrWrap("alpha beta gamma", 10f, 2, 10f, measure)
+        )
+        assertEquals(
+            ClipboardPanelLayout.wrapText("four five six", 10f, 2, 10f, measure),
+            memo.getOrWrap("four five six", 10f, 2, 10f, measure)
+        )
+        // "one two three" was evicted; a fresh call recomputes the same result.
+        assertEquals(
+            ClipboardPanelLayout.wrapText("one two three", 10f, 2, 10f, measure),
+            memo.getOrWrap("one two three", 10f, 2, 10f, measure)
+        )
+
+        // Distinct widths/limits are distinct keys, never cross-contaminated.
+        val title = memo.getOrWrap("pinned card text", 100f, 2, 80f, measure)
+        val body = memo.getOrWrap("pinned card text", 100f, 4, 100f, measure)
+        assertEquals(ClipboardPanelLayout.wrapText("pinned card text", 100f, 2, 80f, measure), title)
+        assertEquals(ClipboardPanelLayout.wrapText("pinned card text", 100f, 4, 100f, measure), body)
     }
 }

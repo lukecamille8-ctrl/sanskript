@@ -271,8 +271,9 @@ class SanskriptIME : InputMethodService() {
         clipboardExecutor.execute {
             try {
                 clipboardStore.save(snapshot, timestamp)
-            } catch (error: IOException) {
-                // Content-free log only (ER03 / NoContentInLogs lint rule).
+            } catch (error: Exception) {
+                // The encoder validates sizes (IllegalArgumentException) alongside I/O
+                // failures; log is content-free (ER03 / NoContentInLogs lint rule).
                 Log.e(TAG, "Unable to persist local history store: ${error.javaClass.simpleName}")
             }
         }

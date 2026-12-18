@@ -59,7 +59,7 @@
 - TL05–TL26: each tool opens in S-Panel, has empty/loading/error states and Insert/Copy/Save.
 - KL01: library items keep provenance label (local/imported/generated).
 ## Clipboard (CL01–CL20)
-- CL01/CL02: 200 clips stored; reboot device → pins and history present; expiry honors absolute time; moving clock back doesn't delete early.
+- CL01/CL02: 250 clips stored (unpinned cap); reboot device → pins and history present; expiry honors absolute time; moving clock back doesn't delete early.
 - CL03/CL04: pin search finds by title/body; offline title heuristic immediate; online title queued and applied without altering body.
 - CL05: ⋮ menu top-right shows: metadata, copy/export DOCX, delete, re-copy, chars, words, + listed actions.
 - CL06: copy heading+bullets in Docs → paste into Gmail keeps structure; into plain field pastes text; Markdown profile pastes `# …`/`- …`.

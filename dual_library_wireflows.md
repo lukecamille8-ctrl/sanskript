@@ -28,7 +28,8 @@ Keyboard (R8)
 5. `Done` dismisses the search keyboard while keeping the query and matching results visible.
 
 ## 4. Insertion & detail flow
-- **Tap cell:** commits `item.payload` verbatim through `InputTarget.sendText`, records it in `EditingHistoryTracker` (for Undo), records it in `UserLibraryStore` recents on success only, shows a non-blocking `Inserted` pill (`1200ms`), and keeps the panel open for consecutive insertions.
+- **Tap cell:** commits `item.payload` verbatim through `InputTarget.sendText`, records it in `EditingHistoryTracker` (for Undo), records it in `UserLibraryStore` recents on success only, confirms with pressed-state + light haptic only (no pill, Rev 6 §69.5), and keeps the panel open for consecutive insertions.
+- **Detail-sheet `Insert` button:** performs the same commit, then shows a quiet, non-blocking `"Inserted"` pill (`1200ms`) anchored to the detail sheet (free band between the code-point line and the action buttons); the grid and keyboard controls are never obscured.
 - **Long-press cell:** opens the bottom detail sheet (`DETAIL_HEIGHT = 148dp`) with preview glyph, name, code point(s), and three `48dp`-tall action buttons: `Insert`, `Copy`, `Favorite`/`Unfavorite`.
 - **Tap outside detail sheet:** dismisses the detail sheet without inserting or losing scroll position.
 
