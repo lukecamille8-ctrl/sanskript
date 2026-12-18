@@ -3,21 +3,18 @@ package app.sanskript.keyboardview
 import app.sanskript.clipboard.ClipboardTab
 
 /**
- * Pure geometry for the in-IME Clipboard panel (CR-0012; docs/18 §12.1 clip cards,
- * docs/19 §3.12 segmented tabs).
+ * Pure geometry for the in-IME two-column Clipboard panel (CR-0012/CR-0013;
+ * docs/18 §12.1 clip cards, docs/19 §3.12 segmented tabs).
  *
  * All values are dp (no Android types) — the view scales by density at the boundary,
  * matching the calculator/library panel pattern. The panel covers exactly the keyboard
  * surface area; the outer IME height never changes (master spec §34).
  *
- * Structure (top to bottom):
- *   ┌──────────────────────────────────────────────┐
- *   │ ✕ │ Clipboard │ Clear │ 🔍 pill │              HEADER_H
- *   │ Recent │ Pins │ Folders                        TAB_ROW_H
- *   │ folder chip rail (Folders tab only)            CHIP_RAIL_H
- *   │ clip cards (scrollable)                        remainder
- *   │ [inline search keyboard when searchMode]       SEARCH_KEYBOARD_H
- *   └──────────────────────────────────────────────┘
+ * Owner layout contract:
+ * - Two equal columns of clip cards (`COLUMN_COUNT = 2`).
+ * - Title wraps to at most `TITLE_MAX_LINES = 2` lines (ellipsized on line 2).
+ * - Body wraps to at most `BODY_MAX_LINES = 4` lines (ellipsized on line 4).
+ * - Bottom bar holds compact metadata (left) plus Pin and Delete actions (right).
  */
 object ClipboardPanelLayout {
 
@@ -31,12 +28,20 @@ object ClipboardPanelLayout {
     const val CHIP_H_PADDING = 12f
     const val CHIP_GAP = 6f
     const val GRID_H_PADDING = 8f
-    const val CARD_HEIGHT = 76f
+
+    const val COLUMN_COUNT = 2
+    const val COLUMN_GAP = 8f
+    const val TITLE_MAX_LINES = 2
+    const val BODY_MAX_LINES = 4
+
+    const val CARD_HEIGHT = 152f
     const val CARD_GAP = 8f
     const val CARD_RADIUS = 16f
     const val CARD_ACTION_SIZE = 40f
-    const val TITLE_TEXT_SIZE = 14f
-    const val BODY_TEXT_SIZE = 13f
+    const val TITLE_TEXT_SIZE = 13f
+    const val TITLE_LINE_HEIGHT = 16f
+    const val BODY_TEXT_SIZE = 12f
+    const val BODY_LINE_HEIGHT = 16f
     const val META_TEXT_SIZE = 10f
     const val EMPTY_TEXT_SIZE = 13f
 
@@ -136,64 +141,178 @@ object ClipboardPanelLayout {
         if (chipWidths.isEmpty()) 0f
         else chipWidths.sum() + CHIP_GAP * (chipWidths.size - 1)
 
-    /** Card actions: tap body pastes, right-edge buttons pin or delete (docs/18 §12.1). */
+    /** Card actions: tap body pastes, bottom-right buttons pin or delete (docs/18 §12.1). */
     enum class CardAction { BODY, PIN, DELETE }
 
-    /** Index of the card under (x, y), or -1 (gaps between cards are dead). */
-    fun cardIndexAt(
-        panelHeight: Float,
-        searchMode: Boolean,
-        foldersVisible: Boolean,
-        scrollPx: Float,
-        cardCount: Int,
-        x: Float,
-        y: Float
-    ): Int {
-        val regions = regions(panelHeight, searchMode, foldersVisible)
-        if (y < regions.listTop || y >= regions.listBottom) return -1
-        if (x < GRID_H_PADDING || x > 10_000f) return -1 // width bound checked by caller
-        val relativeY = y - regions.listTop + scrollPx
-        if (relativeY < 0f) return -1
-        val index = (relativeY / (CARD_HEIGHT + CARD_GAP)).toInt()
-        if (index < 0 || index >= cardCount) return -1
-        val withinCard = relativeY - index * (CARD_HEIGHT + CARD_GAP)
-        if (withinCard > CARD_HEIGHT) return -1
-        return index
+    /** Number of rows needed to display [cardCount] cards across [COLUMN_COUNT] columns. */
+    fun rowCount(cardCount: Int): Int =
+        if (cardCount <= 0) 0 else (cardCount + COLUMN_COUNT - 1) / COLUMN_COUNT
+
+    /** Width in dp of one card in the two-column grid. */
+    fun cardWidth(panelWidth: Float): Float =
+        maxOf(0f, (panelWidth - 2 * GRID_H_PADDING - (COLUMN_COUNT - 1) * COLUMN_GAP) / COLUMN_COUNT)
+
+    /** Left edge in dp of card [index] in the two-column grid. */
+    fun cardLeft(panelWidth: Float, index: Int): Float {
+        val col = ((index % COLUMN_COUNT) + COLUMN_COUNT) % COLUMN_COUNT
+        return GRID_H_PADDING + col * (cardWidth(panelWidth) + COLUMN_GAP)
     }
 
-    /** Top draw position (panel coordinates) of a card. */
+    /** Top draw position (panel coordinates in dp) of card [index]. */
     fun cardTop(
         panelHeight: Float,
         searchMode: Boolean,
         foldersVisible: Boolean,
-        scrollPx: Float,
+        scrollDp: Float,
         index: Int
-    ): Float =
-        regions(panelHeight, searchMode, foldersVisible).listTop +
-            index * (CARD_HEIGHT + CARD_GAP) - scrollPx
-
-    /** Action zone inside a card at [cardTop]. */
-    fun cardActionAt(width: Float, cardTop: Float, x: Float, y: Float): CardAction? {
-        if (y < cardTop || y >= cardTop + CARD_HEIGHT) return null
-        val cardRight = width - GRID_H_PADDING
-        val actionTop = cardTop + (CARD_HEIGHT - CARD_ACTION_SIZE) / 2f
-        val inActionRow = y >= actionTop && y < actionTop + CARD_ACTION_SIZE
-        if (inActionRow) {
-            if (x >= cardRight - CARD_ACTION_SIZE) return CardAction.DELETE
-            if (x >= cardRight - 2 * CARD_ACTION_SIZE - 4f) return CardAction.PIN
-        }
-        return if (x >= GRID_H_PADDING && x <= cardRight) CardAction.BODY else null
+    ): Float {
+        val row = index / COLUMN_COUNT
+        return regions(panelHeight, searchMode, foldersVisible).listTop +
+            row * (CARD_HEIGHT + CARD_GAP) - scrollDp
     }
 
-    /** Maximum scroll for [cardCount] cards inside the list region. */
+    /** Index of the card under (x, y) in dp, or -1 (gaps and empty trailing slots are dead). */
+    fun cardIndexAt(
+        panelWidth: Float,
+        panelHeight: Float,
+        searchMode: Boolean,
+        foldersVisible: Boolean,
+        scrollDp: Float,
+        cardCount: Int,
+        x: Float,
+        y: Float
+    ): Int {
+        if (cardCount <= 0) return -1
+        val regions = regions(panelHeight, searchMode, foldersVisible)
+        if (y < regions.listTop || y >= regions.listBottom) return -1
+        val width = cardWidth(panelWidth)
+        if (width <= 0f) return -1
+        val relativeX = x - GRID_H_PADDING
+        if (relativeX < 0f) return -1
+        val colPitch = width + COLUMN_GAP
+        val col = (relativeX / colPitch).toInt()
+        if (col !in 0 until COLUMN_COUNT) return -1
+        val withinCol = relativeX - col * colPitch
+        if (withinCol > width) return -1
+
+        val relativeY = y - regions.listTop + scrollDp
+        if (relativeY < 0f) return -1
+        val rowPitch = CARD_HEIGHT + CARD_GAP
+        val row = (relativeY / rowPitch).toInt()
+        val withinRow = relativeY - row * rowPitch
+        if (withinRow > CARD_HEIGHT) return -1
+
+        val index = row * COLUMN_COUNT + col
+        return if (index in 0 until cardCount) index else -1
+    }
+
+    /** Fits [text] to [maxWidth] with a trailing ellipsis when it overflows. */
+    fun fitText(text: String, maxWidth: Float, measureWidth: (String) -> Float): String {
+        if (maxWidth <= 0f || text.isEmpty()) return ""
+        if (measureWidth(text) <= maxWidth) return text
+        var candidate = text
+        while (candidate.length > 1 && measureWidth("$candidate…") > maxWidth) {
+            candidate = candidate.dropLast(1)
+        }
+        return "$candidate…"
+    }
+
+    /**
+     * Wraps [text] into at most [maxLines] lines bounded by [maxWidth] (with an optional
+     * narrower [firstLineMaxWidth] for the pinned-icon title row), wrapping single oversized
+     * tokens across lines and appending an ellipsis on overflow.
+     */
+    fun wrapText(
+        text: String,
+        maxWidth: Float,
+        maxLines: Int,
+        firstLineMaxWidth: Float = maxWidth,
+        measureWidth: (String) -> Float
+    ): List<String> {
+        if (maxLines <= 0 || maxWidth <= 0f) return emptyList()
+        val tokens = text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (tokens.isEmpty()) return emptyList()
+
+        val lines = mutableListOf<String>()
+        var current = ""
+        var overflow = false
+
+        fun flushLine(line: String, limit: Float) {
+            lines.add(fitText(line, limit, measureWidth))
+        }
+
+        tokenLoop@ for (token in tokens) {
+            val lineLimit = if (lines.isEmpty()) firstLineMaxWidth else maxWidth
+            val candidate = if (current.isEmpty()) token else "$current $token"
+            if (measureWidth(candidate) <= lineLimit) {
+                current = candidate
+                continue
+            }
+
+            if (current.isNotEmpty()) {
+                if (lines.size == maxLines - 1) {
+                    current = candidate
+                    overflow = true
+                    break@tokenLoop
+                }
+                flushLine(current, lineLimit)
+                current = ""
+            }
+
+            // Now current is empty: check if the single token fits on the active line.
+            var remaining = token
+            while (remaining.isNotEmpty()) {
+                val activeLimit = if (lines.isEmpty()) firstLineMaxWidth else maxWidth
+                if (measureWidth(remaining) <= activeLimit) {
+                    current = remaining
+                    break
+                }
+                if (lines.size == maxLines - 1) {
+                    current = remaining
+                    overflow = true
+                    break@tokenLoop
+                }
+                var split = remaining.length
+                while (split > 1 && measureWidth(remaining.substring(0, split)) > activeLimit) {
+                    split--
+                }
+                lines.add(remaining.substring(0, split))
+                remaining = remaining.substring(split)
+            }
+        }
+
+        if (lines.size < maxLines && current.isNotEmpty()) {
+            val lastLimit = if (lines.isEmpty()) firstLineMaxWidth else maxWidth
+            val textToFit = if (overflow && !current.endsWith("…")) "$current…" else current
+            lines.add(fitText(textToFit, lastLimit, measureWidth))
+        }
+        return lines
+    }
+
+    /** Action zone inside a card whose left/top/width are in dp. */
+    fun cardActionAt(cardLeft: Float, cardTop: Float, cardWidth: Float, x: Float, y: Float): CardAction? {
+        val cardRight = cardLeft + cardWidth
+        if (x < cardLeft || x > cardRight) return null
+        if (y < cardTop || y >= cardTop + CARD_HEIGHT) return null
+        val actionTop = cardTop + CARD_HEIGHT - CARD_ACTION_SIZE
+        if (y >= actionTop) {
+            if (x >= cardRight - CARD_ACTION_SIZE) return CardAction.DELETE
+            if (x >= cardRight - 2 * CARD_ACTION_SIZE) return CardAction.PIN
+        }
+        return CardAction.BODY
+    }
+
+    /** Maximum vertical scroll in dp for [cardCount] cards inside the two-column list region. */
     fun maxScroll(
         panelHeight: Float,
         searchMode: Boolean,
         foldersVisible: Boolean,
         cardCount: Int
     ): Float {
+        val rows = rowCount(cardCount)
+        if (rows == 0) return 0f
         val regions = regions(panelHeight, searchMode, foldersVisible)
-        val contentHeight = cardCount * (CARD_HEIGHT + CARD_GAP) - CARD_GAP
+        val contentHeight = rows * (CARD_HEIGHT + CARD_GAP) - CARD_GAP
         return maxOf(0f, contentHeight - (regions.listBottom - regions.listTop))
     }
 

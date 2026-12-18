@@ -65,8 +65,8 @@ internal class ToolbarIconPainter {
                     canvas.drawPath(translate, fill)
                 }
             ToolbarTool.AI -> {
-                // CR-0012: the AI mark keeps its EXACT prior treatment (owner: "make the
-                // AI icon stay the same") — accent halo + standard Material ink gain.
+                // Highlighted with a restrained translucent accent halo (alpha 48) and
+                // standard Material ink gain while passive toolbar glyphs use lighter ink.
                 val chipPx = sizePx * 0.90f
                 fill.color = accentColor
                 fill.alpha = 48

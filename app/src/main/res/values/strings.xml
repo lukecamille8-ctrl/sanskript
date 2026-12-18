@@ -12,7 +12,10 @@
     <string name="feature_status_active">Active</string>
     <string name="feature_clipboard_name">Clipboard Manager</string>
     <string name="feature_clipboard_detail_empty">History, pins and folders — nothing stored yet</string>
-    <string name="feature_clipboard_detail_count">History, pins and folders — %1$d clips stored locally</string>
+    <plurals name="feature_clipboard_detail_count">
+        <item quantity="one">History, pins and folders — %1$d clip stored locally</item>
+        <item quantity="other">History, pins and folders — %1$d clips stored locally</item>
+    </plurals>
     <string name="feature_editing_name">Backspace Editing Center</string>
     <string name="feature_editing_detail">Tap deletes, hold repeats, swipe up for Undo · Redo · Delete word</string>
     <string name="feature_library_name">Universal Library</string>

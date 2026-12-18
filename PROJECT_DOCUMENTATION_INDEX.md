@@ -3,8 +3,8 @@
 This index inventories all Markdown documentation files in the Sanskript™ project in compliance with Gate 0 review protocols.
 
 ## Inventory Summary
-- **Total Markdown Documents Discovered**: 71
-- **Total Documents Successfully Reviewed**: 66 (66 pre-CR-0011; the 5 CR-0011 deliverables were authored this cycle and are indexed below)
+- **Total Markdown Documents Discovered**: 82 (including Revision 6 §84 deliverables, CR-0012/CR-0013, and ADR-0011/ADR-0012)
+- **Total Documents Reviewed**: 82
 - **Inaccessible / Excluded**: 0 (Git internals excluded)
 
 ---
@@ -24,7 +24,14 @@ This index inventories all Markdown documentation files in the Sanskript™ proj
 | `HANDOFF.md` | Session handoff status | State tracking between sessions |
 | `HUMAN_BLOCKERS.md` | Human action queue | Console clicks, API keys, and device actions |
 | `ICON_SYSTEM_STANDARD.md` | Shared icon system standard | Glyph family, optical sizing, and icon accessibility contract |
-| `KEYBOARD_OS_DUAL_LIBRARY_MASTER_SPEC.md` | Dual Universal Library Master Specification (Rev 5) | Authoritative root spec for Characters & Symbols and Visuals & Expressions |
+| `KEYBOARD_OS_DUAL_LIBRARY_MASTER_SPEC.md` | Dual Universal Library Master Specification (Rev 5 & Rev 6) | Authoritative root spec for Characters & Symbols and Visuals & Expressions |
+| `dual_library_design_system.md` | Dual-library design system (CR-0013 §84) | Semantic tokens, flat character grid, surface hierarchy, distinct launch icons |
+| `dual_library_wireflows.md` | Dual-library wireflows (CR-0013 §84) | Entry routing, tab session isolation, search, detail, and back order |
+| `dual_library_ui_state_matrix.md` | Dual-library UI state matrix (CR-0013 §84) | Wired vs pending states across landing, search, empty, error, and secure modes |
+| `dual_library_accessibility_spec.md` | Dual-library accessibility spec (CR-0013 §84) | 48dp targets, contrast, reduced motion, non-gesture alternatives, pending matrix |
+| `dual_library_visual_qa_checklist.md` | Dual-library visual QA checklist (CR-0013 §84) | Rev 6 19-screenshot gate, 2-column clipboard, Backspace menu checks |
+| `visuals_expressions_onboarding_flow.md` | Visuals & Expressions onboarding flow (CR-0013 §84) | Dedicated first-use onboarding spec for the Emoji launch point |
+| `dual_library_usability_test_plan.md` | Dual-library usability test plan (CR-0013 §84) | Task scenarios and metrics for library, clipboard, and Backspace editing center |
 | `CHARACTER_DATA_SOURCES.md` | Library data provenance (CR-0011 §15 deliverable) | Pinned Unicode/CLDR versions, SHA-256 checksums, pipeline and license notices |
 | `VISUAL_MEDIA_SOURCES_AND_RIGHTS.md` | Visuals & Expressions providers and rights (CR-0011 §15) | What ships now; gating rules any future sticker/GIF provider must pass |
 | `LIBRARY_DATA_SCHEMA.md` | Library data models and ID strategy (CR-0011 §15) | characters.db schema, stable-ID contract, user store format |
@@ -72,6 +79,9 @@ This index inventories all Markdown documentation files in the Sanskript™ proj
 | `docs/CHANGE_REQUESTS/CR-0008-gesture-callback-cleanup.md` | Change request | Gesture callback cleanup on ACTION_CANCEL and detach |
 | `docs/CHANGE_REQUESTS/CR-0009-overlay-pointer-ownership.md` | Change request | Overlay pointer ownership latching |
 | `docs/CHANGE_REQUESTS/CR-0010-shift-enter-conflict.md` | Change request | Shift-aware Enter dispatch logic |
+| `docs/CHANGE_REQUESTS/CR-0011-dual-library-architecture.md` | Change request | Dual universal library architecture and Unicode pipeline |
+| `docs/CHANGE_REQUESTS/CR-0012-backspace-editing-center-clipboard-polish.md` | Change request | Backspace Mini Editing Center, Clipboard engine, and UI polish |
+| `docs/CHANGE_REQUESTS/CR-0013-dual-library-rev6-polish-and-fixes.md` | Change request | Bug fixes, 2-column Clipboard, and Dual-Library Rev 6 alignment |
 | `docs/DECISIONS/ADR-0001-keyboard-paper-default.md` | Decision record | Paper default theme and keyboard choices |
 | `docs/DECISIONS/ADR-0002-enter-system-and-r3-strip.md` | Decision record | Contextual Enter and transparent suggestions |
 | `docs/DECISIONS/ADR-0003-keyboard-final-balance.md` | Decision record | Six-section Balanced layout and shared key grid |
@@ -81,6 +91,9 @@ This index inventories all Markdown documentation files in the Sanskript™ proj
 | `docs/DECISIONS/ADR-0007-gesture-callback-cleanup.md` | Decision record | Cancel pending gesture callbacks on window detach |
 | `docs/DECISIONS/ADR-0008-overlay-pointer-ownership.md` | Decision record | Latch pointer ownership when overlays are active |
 | `docs/DECISIONS/ADR-0009-shift-enter-dispatch.md` | Decision record | Shift-aware Enter key action resolution |
+| `docs/DECISIONS/ADR-0010-dual-library-architecture.md` | Decision record | Two-library architecture for symbol/emoji destinations |
+| `docs/DECISIONS/ADR-0011-backspace-editing-center-and-clipboard.md` | Decision record | Backspace Editing Center and local checksummed clipboard |
+| `docs/DECISIONS/ADR-0012-dual-library-rev6-alignment.md` | Decision record | Revision 6 dual-library alignment and 2-column clipboard |
 | `docs/KEYBOARD_LAB_REPORT.md` | Keyboard lab reports | Performance and latency benchmarks |
 | `docs/LICENSES.md` | License compliance | SBOM and license verification |
 | `sources/01_MASTER_SPEC_formerly_OmniType.md` | Original master specification | Foundational requirements reference |
