@@ -206,8 +206,7 @@ object KeyboardStackGeometry {
         }
         val horizontalScale = if (heightDp > 0.0) usableWidthDp / REFERENCE_WIDTH_DP else 1.0
         val sidePaddingDp = geometry.sidePadding * horizontalScale
-        // CR-0012: key spacing comes straight from the theme token (the former
-        // undocumented *0.88 multiplier lives in the tokens now).
+        // Key spacing comes straight from the theme token (ThemeShape.keySpacing).
         val keySpacingDp = tokens.shape.keySpacing * horizontalScale
         val handleStripHeightDp = geometry.handleStripHeight * verticalScale
         val bottomPaddingDp = geometry.bottomPadding * verticalScale
@@ -599,6 +598,9 @@ class KeyboardView(
     private var clipboardPressedChip = -1
     private var clipboardPressedSearchKey: ClipboardPanelLayout.SearchKeyHit? = null
     private var clipboardLongPressTriggered = false
+
+    /** Per-frame wrap memo for clip card titles/bodies (scroll redraws reuse cached lines). */
+    private val clipboardWrapMemo = ClipboardPanelLayout.WrapMemo()
     private val editorialGlyphs = listOf("↶", "↷", "⛶", "✂", "⧉", "▣", "Aa", "⌕", "B", "I", "›")
     private val numberLabels = (1..10).map { if (it == 10) "0" else it.toString() }
     private val density = resources.displayMetrics.density
@@ -875,7 +877,17 @@ class KeyboardView(
             onStateChanged = { invalidate() },
             onInsert = { payload ->
                 val sent = inputTarget.sendText(payload)
-                if (sent) recordInsertedText(payload)
+                if (sent) {
+                    recordInsertedText(payload)
+                    // Rev 6 §69.5: grid taps confirm with pressed-state + haptic
+                    // only; the "Inserted" pill is reserved for the detail
+                    // sheet's Insert button and anchors to that sheet.
+                    if (libraryController.state.detail != null) {
+                        libraryLastInsertedAtMs = android.os.SystemClock.uptimeMillis()
+                    }
+                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    invalidate()
+                }
                 sent
             },
             onCopy = { text -> copyToClipboard(text) },
@@ -892,6 +904,7 @@ class KeyboardView(
     private var libraryPressedChipIndex = -1
     private var libraryPressedSearchKey: LibraryPanelLayout.SearchKeyHit? = null
     private var libraryLongPressTriggered = false
+    private var libraryLastInsertedAtMs = 0L
     private var libraryHasGlyphCache = HashMap<Int, Boolean>()
     private val libraryGridLongPress = Runnable {
         val cell = libraryPressedCell ?: return@Runnable
@@ -1265,10 +1278,14 @@ class KeyboardView(
         val itemGapPx = POPUP_ITEM_GAP_DP * density
 
         // Appear animation (long-press spec): the popup scales up from the pressed key
-        // and fades in over ~90ms; while it runs, keep animating.
-        val elapsed = (android.os.SystemClock.uptimeMillis() - popupShowAnimationStartMs)
-            .coerceAtLeast(0L)
-        val progress = (elapsed.toFloat() / POPUP_APPEAR_ANIMATION_MS).coerceIn(0f, 1f)
+        // and fades in over ~90ms; skipped when system Reduce Motion is active (Rev 6 §74.8).
+        val progress = if (isReducedMotion()) {
+            1f
+        } else {
+            val elapsed = (android.os.SystemClock.uptimeMillis() - popupShowAnimationStartMs)
+                .coerceAtLeast(0L)
+            (elapsed.toFloat() / POPUP_APPEAR_ANIMATION_MS).coerceIn(0f, 1f)
+        }
         val eased = 1f - (1f - progress) * (1f - progress)
 
         canvas.save()
@@ -1462,10 +1479,14 @@ class KeyboardView(
         val cornerRadiusPx = POPUP_CORNER_RADIUS_DP * density
         val itemGapPx = POPUP_ITEM_GAP_DP * density
 
-        // Same appear animation as the letter popups: scale up from the key, ~90ms fade.
-        val elapsed = (android.os.SystemClock.uptimeMillis() - enterMenuShowAnimationStartMs)
-            .coerceAtLeast(0L)
-        val progress = (elapsed.toFloat() / POPUP_APPEAR_ANIMATION_MS).coerceIn(0f, 1f)
+        // Same appear animation as the letter popups; skipped under Reduce Motion (Rev 6 §74.8).
+        val progress = if (isReducedMotion()) {
+            1f
+        } else {
+            val elapsed = (android.os.SystemClock.uptimeMillis() - enterMenuShowAnimationStartMs)
+                .coerceAtLeast(0L)
+            (elapsed.toFloat() / POPUP_APPEAR_ANIMATION_MS).coerceIn(0f, 1f)
+        }
         val eased = 1f - (1f - progress) * (1f - progress)
 
         canvas.save()
@@ -1649,9 +1670,8 @@ class KeyboardView(
 
     /** Strict hit-test for tap mode: only enabled chips inside the frame are tappable. */
     private fun backspaceMenuIndexAt(x: Float, y: Float): Int {
-        if (!backspaceMenu.isShowing) return -1
+        if (!isPointInBackspaceMenuFrame(x, y)) return -1
         val frame = backspaceMenuFrame()
-        if (x < frame.left || x > frame.left + frame.width) return -1
         val innerY = y - frame.top - frame.paddingPx
         if (innerY < 0f) return -1
         val itemGapPx = POPUP_ITEM_GAP_DP * density
@@ -1659,6 +1679,13 @@ class KeyboardView(
         if (index !in backspaceMenu.items.indices) return -1
         if (!backspaceMenu.items[index].enabled) return -1
         return index
+    }
+
+    private fun isPointInBackspaceMenuFrame(x: Float, y: Float): Boolean {
+        if (!backspaceMenu.isShowing) return false
+        val frame = backspaceMenuFrame()
+        return x >= frame.left && x <= frame.left + frame.width &&
+            y >= frame.top && y <= frame.top + frame.height
     }
 
     /** Glide-select for the editing menu; 48dp dead zone outside cancels (docs/12 §4). */
@@ -1737,10 +1764,14 @@ class KeyboardView(
         val cornerRadiusPx = POPUP_CORNER_RADIUS_DP * density
         val itemGapPx = POPUP_ITEM_GAP_DP * density
 
-        // Same appear animation as the other menus: scale up from the key, ~90ms fade.
-        val elapsed = (android.os.SystemClock.uptimeMillis() - backspaceMenuShowAnimationStartMs)
-            .coerceAtLeast(0L)
-        val progress = (elapsed.toFloat() / POPUP_APPEAR_ANIMATION_MS).coerceIn(0f, 1f)
+        // Same appear animation as the other menus; skipped under Reduce Motion (Rev 6 §74.8).
+        val progress = if (isReducedMotion()) {
+            1f
+        } else {
+            val elapsed = (android.os.SystemClock.uptimeMillis() - backspaceMenuShowAnimationStartMs)
+                .coerceAtLeast(0L)
+            (elapsed.toFloat() / POPUP_APPEAR_ANIMATION_MS).coerceIn(0f, 1f)
+        }
         val eased = 1f - (1f - progress) * (1f - progress)
 
         canvas.save()
@@ -1911,8 +1942,7 @@ class KeyboardView(
         editingHistory.recordReplacement(oldText, newText, context)
     }
 
-    /**
-     * Field lifecycle hook (owner spec §5): clears undo history on every field switch and
+    /** Field lifecycle hook (owner spec §5): clears undo history on every field switch and
      * disables tracking in secure fields so sensitive text is never held in memory.
      */
     fun onEditorFieldChanged(isSecureField: Boolean) {
@@ -1920,6 +1950,23 @@ class KeyboardView(
         editingHistory.setEnabled(!isSecureField)
         dismissBackspaceMenu()
     }
+
+    /** Host selection update hook: drops undo/redo entries whose context no longer matches. */
+    fun onExternalCursorMove() {
+        editingHistory.onExternalCursorMove(inputTarget)
+    }
+
+    /** Respects system Reduce Motion / animator duration scale (Rev 6 §74.8). */
+    private fun isReducedMotion(): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            !android.animation.ValueAnimator.areAnimatorsEnabled()
+        } else {
+            android.provider.Settings.Global.getFloat(
+                context.contentResolver,
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            ) == 0f
+        }
 
     /** Back order (K07): the editing menu dismisses before panels and keyboard hide. */
     fun handleBackspaceMenuBack(): Boolean {
@@ -1969,16 +2016,17 @@ class KeyboardView(
                     return true
                 }
                 if (backspaceMenu.isShowing) {
-                    // Tap mode (owner spec §7): the menu owns the gesture until dismissed;
-                    // a tap on an enabled chip executes it, anywhere else dismisses.
-                    backspaceMenuTapMode = true
-                    backspaceMenuPressedIndex = backspaceMenuIndexAt(event.x, event.y)
-                    if (backspaceMenuPressedIndex < 0) {
+                    // Tap mode (owner spec §7): tapping an enabled chip selects/executes it;
+                    // tapping a disabled chip inside the frame keeps the menu open safely;
+                    // tapping outside the menu dismisses it.
+                    if (!isPointInBackspaceMenuFrame(event.x, event.y)) {
                         dismissBackspaceMenu()
-                    } else {
-                        backspaceMenu.updateSelection(backspaceMenuPressedIndex)
-                        invalidate()
+                        return true
                     }
+                    backspaceMenuPressedIndex = backspaceMenuIndexAt(event.x, event.y)
+                    backspaceMenuTapMode = backspaceMenuPressedIndex >= 0
+                    backspaceMenu.updateSelection(backspaceMenuPressedIndex)
+                    invalidate()
                     return true
                 }
                 primaryPointerId = event.getPointerId(event.actionIndex)
@@ -2166,8 +2214,12 @@ class KeyboardView(
                 if (gestureArbiter.movedBeyondSlop) {
                     touchHandler.removeCallbacks(keyLongPressRunnable)
                     touchHandler.removeCallbacks(imePickerLongPress)
-                    touchHandler.removeCallbacks(backspaceHoldTimer)
-                    touchHandler.removeCallbacks(backspaceRepeatRunnable)
+                    // Backspace owns its own slop + upward-drift classification so a
+                    // gradual upward swipe between 8dp and 48dp is not cancelled early.
+                    if (!backspaceOwnedGesture) {
+                        touchHandler.removeCallbacks(backspaceHoldTimer)
+                        touchHandler.removeCallbacks(backspaceRepeatRunnable)
+                    }
                 }
 
                 if (touchDownRow == KeyboardStackGeometry.ARROW_ROW_INDEX) {
@@ -2218,6 +2270,11 @@ class KeyboardView(
                     applyBackspaceEffects(
                         backspaceGesture.onMove(event.x / density, event.y / density)
                     )
+                    if (backspaceGesture.phase == BackspaceGesturePhase.CONSUMED ||
+                        backspaceGesture.phase == BackspaceGesturePhase.MENU_OPEN
+                    ) {
+                        touchHandler.removeCallbacks(backspaceHoldTimer)
+                    }
                 }
 
                 if (popupManager.isShowing) {
@@ -2364,7 +2421,10 @@ class KeyboardView(
         if (enterSwipe != null) {
             performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
             when (enterSwipe) {
-                EnterSwipe.NEWLINE -> inputTarget.performEnter(app.sanskript.ime.EnterAction.NEWLINE)
+                EnterSwipe.NEWLINE -> {
+                    inputTarget.performEnter(app.sanskript.ime.EnterAction.NEWLINE)
+                    recordInsertedText("\n")
+                }
                 EnterSwipe.HIDE -> onDismissKeyboard()
             }
             touchDownRow = -1
@@ -2725,8 +2785,8 @@ class KeyboardView(
 
     private fun libraryChipLabel(id: String): String =
         when (id) {
-            "recent" -> "Recent"
-            "favorites" -> "Favorites"
+            "recent" -> context.getString(R.string.library_chip_recent)
+            "favorites" -> context.getString(R.string.library_chip_favorites)
             else -> cachedEmojiGroups.firstOrNull { it.id == id }?.label
                 ?: LibraryRepository.CHARACTER_CATEGORIES_LABELS.getOrNull(
                     LibraryRepository.CHARACTER_CATEGORIES_IDS.indexOf(id)
@@ -2774,6 +2834,61 @@ class KeyboardView(
         if (state.detail != null) {
             drawLibraryDetail(canvas, widthDp, heightDp)
         }
+        drawLibraryInsertedFeedback(canvas, widthDp, heightDp)
+    }
+
+    /**
+     * Quiet, non-blocking confirmation after inserting from the detail sheet
+     * (Rev 6 §69.5/§73.2). Grid taps rely on pressed-state + haptic and never
+     * raise this pill; the pill is anchored to the detail sheet in the free
+     * band between the code-point line and the action buttons, so it never
+     * obscures grid cells, keyboard controls, or the next character.
+     */
+    private fun drawLibraryInsertedFeedback(canvas: Canvas, widthDp: Float, heightDp: Float) {
+        if (libraryLastInsertedAtMs == 0L) return
+        if (libraryController.state.detail == null) {
+            libraryLastInsertedAtMs = 0L
+            return
+        }
+        val elapsed = (android.os.SystemClock.uptimeMillis() - libraryLastInsertedAtMs).coerceAtLeast(0L)
+        if (elapsed >= LIBRARY_INSERTED_MS) {
+            libraryLastInsertedAtMs = 0L
+            return
+        }
+        val alphaFraction = if (isReducedMotion() || elapsed < LIBRARY_INSERTED_MS - 250L) {
+            1f
+        } else {
+            ((LIBRARY_INSERTED_MS - elapsed) / 250f).coerceIn(0f, 1f)
+        }
+        val pillWidth = 96f * density
+        val pillHeight = 28f * density
+        val sheetTop = (heightDp - LibraryPanelLayout.DETAIL_HEIGHT) * density
+        // Free band between the code-point baseline (sheetTop + 54dp) and the
+        // action buttons (sheetTop + 94dp); the pill floats there, centered.
+        val bandCenter = sheetTop + 76f * density
+        val centerX = (widthDp / 2f) * density
+        val top = bandCenter - pillHeight / 2f
+        val bottom = top + pillHeight
+        keyPaint.color = applyAlpha(panelSurfaceColor, alphaFraction)
+        canvas.drawRoundRect(
+            centerX - pillWidth / 2f,
+            top,
+            centerX + pillWidth / 2f,
+            bottom,
+            pillHeight / 2f,
+            pillHeight / 2f,
+            keyPaint
+        )
+        libraryChipTextPaint.textSize = LIBRARY_CHIP_TEXT_SIZE * density
+        libraryChipTextPaint.color = applyAlpha(panelTextColor, alphaFraction)
+        canvas.drawText(
+            context.getString(R.string.library_inserted),
+            centerX,
+            (top + bottom) / 2f + libraryChipTextPaint.textSize / 3f,
+            libraryChipTextPaint
+        )
+        libraryChipTextPaint.color = panelTextColor
+        postInvalidateDelayed(60L)
     }
 
     private fun drawLibraryHeader(canvas: Canvas, widthDp: Float) {
@@ -2801,8 +2916,8 @@ class KeyboardView(
             widthDp - LibraryPanelLayout.CLOSE_WIDTH - LibraryPanelLayout.SEARCH_PILL_WIDTH
         val tabWidth = tabsWidth / 2f
         val tabs = listOf(
-            LibraryTab.CHARACTERS to "Characters & Symbols",
-            LibraryTab.VISUALS to "Visuals",
+            LibraryTab.CHARACTERS to context.getString(R.string.library_tab_characters),
+            LibraryTab.VISUALS to context.getString(R.string.library_tab_visuals),
         )
         tabs.forEachIndexed { index, (tab, label) ->
             val active = state.activeTab == tab
@@ -2846,9 +2961,14 @@ class KeyboardView(
         libraryChipTextPaint.textSize = LIBRARY_TAB_TEXT_SIZE * density
         libraryChipTextPaint.color = panelSecondaryColor
         val query = state.query
-        val pillText = if (state.searchMode && query.isNotEmpty()) query else "⌕ Search"
+        val searchHint = if (state.activeTab == LibraryTab.CHARACTERS) {
+            context.getString(R.string.library_search_characters)
+        } else {
+            context.getString(R.string.library_search_visuals)
+        }
+        val pillText = if (state.searchMode && query.isNotEmpty()) query else "⌕ $searchHint"
         canvas.drawText(
-            pillText,
+            fitClipboardText(pillText, (LibraryPanelLayout.SEARCH_PILL_WIDTH - 12f) * density),
             (widthDp - LibraryPanelLayout.SEARCH_PILL_WIDTH / 2f - 2f) * density,
             6f * density + (LibraryPanelLayout.HEADER_HEIGHT - 12f) * density / 2f +
                 libraryChipTextPaint.textSize / 3f,
@@ -2859,17 +2979,28 @@ class KeyboardView(
 
     private fun drawLibraryChips(canvas: Canvas, widthDp: Float, chipTop: Float) {
         val state = libraryController.state
-        val widths = libraryChipWidths()
+        val ids = libraryChipIds()
+        val labels = libraryChipLabels()
+        val widths = LibraryPanelLayout.chipWidths(labels) { label ->
+            libraryChipTextPaint.measureText(label)
+        }
+        val hasRecents = libraryController.hasRecents()
         var chipLeft = LibraryPanelLayout.GRID_H_PADDING - libraryChipScrollPx
         val chipCenterY = (chipTop + LibraryPanelLayout.CHIP_RAIL_HEIGHT / 2f) * density
         libraryChipTextPaint.textSize = LIBRARY_CHIP_TEXT_SIZE * density
-        libraryChipIds().forEachIndexed { index, id ->
+        ids.forEachIndexed { index, id ->
             val chipWidth = widths.getOrNull(index) ?: return@forEachIndexed
             val leftPx = chipLeft * density
             val rightPx = (chipLeft + chipWidth) * density
             if (rightPx >= 0 && leftPx <= width.toFloat()) {
-                val selected = state.categoryId == id ||
-                    (state.categoryId == null && id == "recent")
+                // D-65 fix: when landing with categoryId == null, highlight the chip that
+                // actually backs the displayed grid (punctuation if Characters has no recents).
+                val selected = state.categoryId == id || (
+                    state.categoryId == null && (
+                        (hasRecents && id == "recent") ||
+                            (!hasRecents && state.activeTab == LibraryTab.CHARACTERS && id == "punctuation")
+                        )
+                    )
                 keyPaint.color = if (selected) accentColor else panelSurfaceColor
                 canvas.drawRoundRect(
                     leftPx,
@@ -2882,7 +3013,7 @@ class KeyboardView(
                 )
                 libraryChipTextPaint.color = if (selected) onAccentColor else panelSecondaryColor
                 canvas.drawText(
-                    libraryChipLabels().getOrElse(index) { id },
+                    labels.getOrElse(index) { id },
                     (chipLeft + chipWidth / 2f) * density,
                     chipCenterY + libraryChipTextPaint.textSize / 3f,
                     libraryChipTextPaint,
@@ -2918,15 +3049,19 @@ class KeyboardView(
                 val leftPx = (spec.leftPadding + column * (spec.cellWidth + LibraryPanelLayout.GRID_GAP)) * density
                 val topPx = gridTopPx + row * rowPitch - libraryScrollPx
                 val pressed = libraryPressedCell == (row to column)
-                drawLibraryTile(
-                    canvas,
-                    leftPx = leftPx,
-                    topPx = topPx,
-                    widthPx = spec.cellWidth * density,
-                    heightPx = LibraryPanelLayout.GRID_CELL * density,
-                    fillColor = if (pressed) pressedColor else panelSurfaceColor,
-                    pressed = pressed,
-                )
+                // Rev 6 §67.3/§69.3: keep the character grid flat and calm without heavy
+                // per-cell cards; surface tint appears only on press/selection feedback.
+                if (pressed || state.activeTab == LibraryTab.VISUALS) {
+                    drawLibraryTile(
+                        canvas,
+                        leftPx = leftPx,
+                        topPx = topPx,
+                        widthPx = spec.cellWidth * density,
+                        heightPx = LibraryPanelLayout.GRID_CELL * density,
+                        fillColor = if (pressed) pressedColor else panelBgColor,
+                        pressed = pressed,
+                    )
+                }
                 drawLibraryGlyph(canvas, item, leftPx, topPx, spec.cellWidth * density)
             }
         }
@@ -2991,11 +3126,24 @@ class KeyboardView(
         libraryChipTextPaint.textSize = LIBRARY_TAB_TEXT_SIZE * density
         libraryChipTextPaint.color = panelSecondaryColor
         val message = when {
-            state.loading -> "Loading…"
-            state.query.isNotBlank() -> "No results for \"${state.query}\""
-            else -> "Nothing here yet — pick a category below"
+            state.loading -> context.getString(R.string.library_empty_loading)
+            state.query.isNotBlank() && state.activeTab == LibraryTab.CHARACTERS ->
+                context.getString(R.string.library_empty_no_results_characters)
+            state.query.isNotBlank() ->
+                context.getString(R.string.library_empty_no_results_visuals)
+            state.categoryId == "recent" -> context.getString(R.string.library_empty_recent)
+            state.categoryId == "favorites" -> context.getString(R.string.library_empty_favorites)
+            else -> context.getString(R.string.library_empty_default)
         }
-        canvas.drawText(message, widthDp / 2f * density, centerY, libraryChipTextPaint)
+        val lines = wrapClipboardText(message, (widthDp - 32f) * density, 2)
+        lines.forEachIndexed { index, line ->
+            canvas.drawText(
+                line,
+                widthDp / 2f * density,
+                centerY + (index - (lines.size - 1) / 2f) * 18f * density,
+                libraryChipTextPaint
+            )
+        }
         libraryChipTextPaint.color = panelTextColor
     }
 
@@ -3090,9 +3238,13 @@ class KeyboardView(
         // Action buttons: Insert / Copy / Favorite.
         val buttons = LibraryPanelLayout.detailButtonRects(widthDp, heightDp)
         val labels = listOf(
-            "Insert",
-            "Copy",
-            if (libraryController.isFavorite(item)) "Unfavorite" else "Favorite",
+            context.getString(R.string.library_action_insert),
+            context.getString(R.string.library_action_copy),
+            if (libraryController.isFavorite(item)) {
+                context.getString(R.string.library_action_unfavorite)
+            } else {
+                context.getString(R.string.library_action_favorite)
+            },
         )
         buttons.forEachIndexed { index, rect ->
             val pressed = libraryPressedDetailButton == index
@@ -3659,90 +3811,126 @@ class KeyboardView(
         val count = state.clips.size
         val listTopPx = regions.listTop * density
         val listBottomPx = regions.listBottom * density
-        val cardPitch = (ClipboardPanelLayout.CARD_HEIGHT + ClipboardPanelLayout.CARD_GAP) * density
-        val first = maxOf(0, (clipboardScrollPx / cardPitch).toInt() - 1)
-        val last = min(
-            count - 1,
-            first + ((listBottomPx - listTopPx) / cardPitch).toInt() + 1
+        val rowPitchPx = (ClipboardPanelLayout.CARD_HEIGHT + ClipboardPanelLayout.CARD_GAP) * density
+        val totalRows = ClipboardPanelLayout.rowCount(count)
+        val firstRow = maxOf(0, (clipboardScrollPx / rowPitchPx).toInt() - 1)
+        val lastRow = min(
+            totalRows - 1,
+            firstRow + ((listBottomPx - listTopPx) / rowPitchPx).toInt() + 1
         )
-        val cardLeft = ClipboardPanelLayout.GRID_H_PADDING * density
-        val cardWidth = (widthDp - 2 * ClipboardPanelLayout.GRID_H_PADDING) * density
-        for (index in first..last) {
+        val cardWidthDp = ClipboardPanelLayout.cardWidth(widthDp)
+        val cardWidthPx = cardWidthDp * density
+        val cardHeightPx = ClipboardPanelLayout.CARD_HEIGHT * density
+        val scrollDp = clipboardScrollPx / density
+        val startIndex = firstRow * ClipboardPanelLayout.COLUMN_COUNT
+        val endIndex = min(count - 1, (lastRow + 1) * ClipboardPanelLayout.COLUMN_COUNT - 1)
+        for (index in startIndex..endIndex) {
             val clip = state.clips[index]
-            val top = ClipboardPanelLayout.cardTop(heightDp, state.searchMode, foldersVisible, clipboardScrollPx, index) * density
-            if (top > listBottomPx || top + ClipboardPanelLayout.CARD_HEIGHT * density < listTopPx) continue
+            val cardLeftPx = ClipboardPanelLayout.cardLeft(widthDp, index) * density
+            val topPx = ClipboardPanelLayout.cardTop(heightDp, state.searchMode, foldersVisible, scrollDp, index) * density
+            if (topPx > listBottomPx || topPx + cardHeightPx < listTopPx) continue
             val pressed = clipboardPressedCard == index
             drawLibraryTile(
-                canvas, cardLeft, top, cardWidth,
-                ClipboardPanelLayout.CARD_HEIGHT * density,
+                canvas, cardLeftPx, topPx, cardWidthPx, cardHeightPx,
                 if (pressed) pressedColor else panelSurfaceColor,
                 pressed
             )
-            drawClipboardCardContent(canvas, clip, cardLeft, top, cardWidth)
+            drawClipboardCardContent(canvas, clip, cardLeftPx, topPx, cardWidthPx)
         }
-        val maxScroll = ClipboardPanelLayout.maxScroll(heightDp, state.searchMode, foldersVisible, count) * density
-        clipboardScrollPx = clipboardScrollPx.coerceIn(0f, maxScroll)
+        val maxScrollPx = ClipboardPanelLayout.maxScroll(heightDp, state.searchMode, foldersVisible, count) * density
+        clipboardScrollPx = clipboardScrollPx.coerceIn(0f, maxScrollPx)
     }
 
     private fun drawClipboardCardContent(canvas: Canvas, clip: ClipEntry, cardLeft: Float, cardTop: Float, cardWidth: Float) {
-        val pad = 12f * density
-        val actionZone = 2 * ClipboardPanelLayout.CARD_ACTION_SIZE * density + 8f * density
-        val textWidth = cardWidth - 2 * pad - actionZone
+        val pad = 10f * density
+        val textWidth = maxOf(0f, cardWidth - 2 * pad)
+        val cardHeightPx = ClipboardPanelLayout.CARD_HEIGHT * density
+        val actionSizePx = ClipboardPanelLayout.CARD_ACTION_SIZE * density
 
-        // Title row: pinned clips get an accent pin glyph before the title.
-        var textLeft = cardLeft + pad
+        canvas.save()
+        canvas.clipRect(cardLeft, cardTop, cardLeft + cardWidth, cardTop + cardHeightPx)
+
+        // Title block: optional pin glyph on line 1, max 2 wrapped lines (owner spec).
+        var titleLeft = cardLeft + pad
+        var firstTitleWidth = textWidth
         if (clip.isPinned) {
             keyGlyphPainter.draw(
                 canvas, KeyGlyph.PIN,
-                cardLeft + pad + 8f * density,
-                cardTop + 18f * density,
-                16f * density,
+                cardLeft + pad + 6f * density,
+                cardTop + 16f * density,
+                14f * density,
                 accentColor
             )
-            textLeft += 22f * density
+            val pinReserve = 18f * density
+            titleLeft += pinReserve
+            firstTitleWidth = maxOf(0f, textWidth - pinReserve)
         }
         libraryChipTextPaint.textSize = ClipboardPanelLayout.TITLE_TEXT_SIZE * density
         libraryChipTextPaint.color = panelTextColor
         libraryChipTextPaint.textAlign = Paint.Align.LEFT
-        canvas.drawText(
-            fitClipboardText(clip.displayTitle, cardLeft + pad + textWidth - textLeft),
-            textLeft,
-            cardTop + 22f * density,
-            libraryChipTextPaint
-        )
-        // Body preview (2 lines).
+        val titleLines = clipboardWrapMemo.getOrWrap(
+            clip.displayTitle.replace('\n', ' '),
+            textWidth,
+            ClipboardPanelLayout.TITLE_MAX_LINES,
+            firstLineMaxWidth = firstTitleWidth
+        ) { libraryChipTextPaint.measureText(it) }
+        titleLines.forEachIndexed { lineIndex, line ->
+            val x = if (lineIndex == 0) titleLeft else cardLeft + pad
+            val y = cardTop + (20f + lineIndex * ClipboardPanelLayout.TITLE_LINE_HEIGHT) * density
+            canvas.drawText(line, x, y, libraryChipTextPaint)
+        }
+
+        // Body preview: max 4 wrapped lines (owner spec).
         libraryChipTextPaint.textSize = ClipboardPanelLayout.BODY_TEXT_SIZE * density
         libraryChipTextPaint.color = panelSecondaryColor
-        val lines = wrapClipboardText(clip.content.replace('\n', ' '), textWidth, 2)
-        lines.forEachIndexed { lineIndex, line ->
+        val bodyLines = clipboardWrapMemo.getOrWrap(
+            clip.content.replace('\n', ' '),
+            textWidth,
+            ClipboardPanelLayout.BODY_MAX_LINES
+        ) { libraryChipTextPaint.measureText(it) }
+        val bodyStartDp = 8f + ClipboardPanelLayout.TITLE_MAX_LINES * ClipboardPanelLayout.TITLE_LINE_HEIGHT + 16f
+        bodyLines.forEachIndexed { lineIndex, line ->
             canvas.drawText(
                 line,
                 cardLeft + pad,
-                cardTop + (40f + lineIndex * 15f) * density,
+                cardTop + (bodyStartDp + lineIndex * ClipboardPanelLayout.BODY_LINE_HEIGHT) * density,
                 libraryChipTextPaint
             )
         }
-        // Meta row + action buttons.
+
+        // Bottom bar: compact metadata (left) + Pin & Delete action buttons (right).
+        val actionRowTop = cardTop + cardHeightPx - actionSizePx
+        val actionCenterY = actionRowTop + actionSizePx / 2f
+        val deleteCenterX = cardLeft + cardWidth - actionSizePx / 2f
+        val pinCenterX = cardLeft + cardWidth - actionSizePx * 1.5f
+        val metaMaxWidth = maxOf(0f, cardWidth - pad - actionSizePx * 2f - 4f * density)
+
         libraryChipTextPaint.textSize = ClipboardPanelLayout.META_TEXT_SIZE * density
-        val meta = context.getString(
+        libraryChipTextPaint.color = panelSecondaryColor
+        val charLabel = resources.getQuantityString(R.plurals.clipboard_char_count, clip.charCount, clip.charCount)
+        val wordLabel = resources.getQuantityString(R.plurals.clipboard_word_count, clip.wordCount, clip.wordCount)
+        val fullMeta = context.getString(
             R.string.clipboard_meta_format,
             clip.clipType.name.lowercase(),
-            clip.charCount,
-            clip.wordCount
+            charLabel,
+            wordLabel
         ) + " · " + relativeClipboardTime(clip.timestampMs)
-        canvas.drawText(meta, cardLeft + pad, cardTop + 70f * density, libraryChipTextPaint)
+        canvas.drawText(
+            fitClipboardText(fullMeta, metaMaxWidth),
+            cardLeft + pad,
+            actionCenterY + libraryChipTextPaint.textSize / 3f,
+            libraryChipTextPaint
+        )
         libraryChipTextPaint.textAlign = Paint.Align.CENTER
 
-        val centerY = cardTop + ClipboardPanelLayout.CARD_HEIGHT * density / 2f
-        val pinCenterX = cardLeft + cardWidth - pad - ClipboardPanelLayout.CARD_ACTION_SIZE * density - 4f * density - ClipboardPanelLayout.CARD_ACTION_SIZE * density / 2f
-        val deleteCenterX = cardLeft + cardWidth - pad - ClipboardPanelLayout.CARD_ACTION_SIZE * density / 2f
         keyGlyphPainter.draw(
-            canvas, KeyGlyph.PIN, pinCenterX, centerY, 20f * density,
+            canvas, KeyGlyph.PIN, pinCenterX, actionCenterY, 18f * density,
             if (clip.isPinned) accentColor else panelSecondaryColor
         )
         keyGlyphPainter.draw(
-            canvas, KeyGlyph.TRASH, deleteCenterX, centerY, 20f * density, panelSecondaryColor
+            canvas, KeyGlyph.TRASH, deleteCenterX, actionCenterY, 18f * density, panelSecondaryColor
         )
+        canvas.restore()
     }
 
     private fun drawClipboardMessage(
@@ -3832,36 +4020,21 @@ class KeyboardView(
     }
 
     /** Truncates [text] with an ellipsis until it fits [maxWidthPx]. */
-    private fun fitClipboardText(text: String, maxWidthPx: Float): String {
-        if (libraryChipTextPaint.measureText(text) <= maxWidthPx) return text
-        var candidate = text
-        while (candidate.length > 1 && libraryChipTextPaint.measureText("$candidate…") > maxWidthPx) {
-            candidate = candidate.dropLast(1)
-        }
-        return "$candidate…"
-    }
+    private fun fitClipboardText(text: String, maxWidthPx: Float): String =
+        ClipboardPanelLayout.fitText(text, maxWidthPx) { libraryChipTextPaint.measureText(it) }
 
-    /** Greedy word wrap into at most [maxLines] lines, ellipsizing the last. */
-    private fun wrapClipboardText(text: String, maxWidthPx: Float, maxLines: Int): List<String> {
-        val words = text.split(' ')
-        val lines = mutableListOf<String>()
-        var current = ""
-        for (word in words) {
-            val candidate = if (current.isEmpty()) word else "$current $word"
-            if (libraryChipTextPaint.measureText(candidate) <= maxWidthPx) {
-                current = candidate
-            } else {
-                if (current.isNotEmpty()) lines.add(current)
-                current = word
-                if (lines.size == maxLines) break
-            }
-        }
-        if (lines.size < maxLines && current.isNotEmpty()) lines.add(current)
-        if (lines.size == maxLines && lines.isNotEmpty()) {
-            lines[maxLines - 1] = fitClipboardText(lines[maxLines - 1], maxWidthPx)
-        }
-        return lines
-    }
+    /** Greedy word wrap into at most [maxLines] lines, ellipsizing overflow cleanly. */
+    private fun wrapClipboardText(
+        text: String,
+        maxWidthPx: Float,
+        maxLines: Int,
+        firstLineMaxWidthPx: Float = maxWidthPx
+    ): List<String> = ClipboardPanelLayout.wrapText(
+        text = text,
+        maxWidth = maxWidthPx,
+        maxLines = maxLines,
+        firstLineMaxWidth = firstLineMaxWidthPx
+    ) { libraryChipTextPaint.measureText(it) }
 
     /** Compact relative age for card meta rows (UI localization lands in Stage 8). */
     private fun relativeClipboardTime(timestampMs: Long): String {
@@ -3923,10 +4096,10 @@ class KeyboardView(
             }
         }
         val cardIndex = ClipboardPanelLayout.cardIndexAt(
-            heightDp, state.searchMode, clipboardFoldersVisible(),
-            clipboardScrollPx, state.clips.size, xDp, yDp
+            widthDp, heightDp, state.searchMode, clipboardFoldersVisible(),
+            clipboardScrollPx / density, state.clips.size, xDp, yDp
         )
-        if (cardIndex >= 0 && xDp <= widthDp - ClipboardPanelLayout.GRID_H_PADDING) {
+        if (cardIndex >= 0) {
             clipboardPressedCard = cardIndex
             clipboardScrollStartY = event.y
             clipboardScrollStartPx = clipboardScrollPx
@@ -3949,8 +4122,12 @@ class KeyboardView(
         }
         if (clipboardDragging) {
             val regions = ClipboardPanelLayout.regions(heightDp, state.searchMode, clipboardFoldersVisible())
-            val contentHeight = state.clips.size *
-                (ClipboardPanelLayout.CARD_HEIGHT + ClipboardPanelLayout.CARD_GAP) * density
+            val totalRows = ClipboardPanelLayout.rowCount(state.clips.size)
+            val contentHeight = if (totalRows == 0) {
+                0f
+            } else {
+                (totalRows * (ClipboardPanelLayout.CARD_HEIGHT + ClipboardPanelLayout.CARD_GAP) - ClipboardPanelLayout.CARD_GAP) * density
+            }
             val viewport = (regions.listBottom - regions.listTop) * density
             val maxScroll = maxOf(0f, contentHeight - viewport)
             clipboardScrollPx = (clipboardScrollStartPx - (event.y - clipboardScrollStartY)).coerceIn(0f, maxScroll)
@@ -4039,11 +4216,13 @@ class KeyboardView(
         clipboardPressedCard = -1
         if (!scrolled && !clipboardLongPressTriggered && card >= 0) {
             val clip = state.clips.getOrNull(card)
+            val cardLeft = ClipboardPanelLayout.cardLeft(widthDp, card)
+            val cardWidth = ClipboardPanelLayout.cardWidth(widthDp)
             val cardTop = ClipboardPanelLayout.cardTop(
-                heightDp, state.searchMode, clipboardFoldersVisible(), clipboardScrollPx, card
+                heightDp, state.searchMode, clipboardFoldersVisible(), clipboardScrollPx / density, card
             )
             val action = if (clip != null) {
-                ClipboardPanelLayout.cardActionAt(widthDp, cardTop, xDp, yDp)
+                ClipboardPanelLayout.cardActionAt(cardLeft, cardTop, cardWidth, xDp, yDp)
             } else {
                 null
             }
@@ -5075,6 +5254,9 @@ class KeyboardView(
 
         /** Transient clipboard banner lifetime (docs/19 §5: undo/confirm banners). */
         const val CLIPBOARD_BANNER_MS = 2500L
+
+        /** Quiet library insertion confirmation lifetime (Rev 6 §69.5/§73.2). */
+        const val LIBRARY_INSERTED_MS = 1200L
 
         /** Compact long-press popup metrics (owner request: small, low-profile windows). */
         const val POPUP_ITEM_SIZE_DP = 32f

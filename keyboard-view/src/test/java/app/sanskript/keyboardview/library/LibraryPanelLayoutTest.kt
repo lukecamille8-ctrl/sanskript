@@ -224,6 +224,7 @@ class LibraryPanelLayoutTest {
         assertEquals(3, buttons.size)
         val sheetTop = panelHeight - LibraryPanelLayout.DETAIL_HEIGHT
         for (button in buttons) {
+            assertTrue("detail button height must be >= 48dp", button.height >= 48f)
             assertTrue(button.top >= sheetTop)
             assertTrue(button.top + button.height <= panelHeight)
             assertTrue(button.left >= 0f)

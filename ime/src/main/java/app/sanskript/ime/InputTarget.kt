@@ -131,7 +131,7 @@ interface InputTarget {
         const val WORD_SCAN_LENGTH = 64
 
         /** UTF-16 code units scanned back to capture even multi-person ZWJ / flag-tag emoji. */
-        const val GRAPHEME_SCAN_LENGTH = 32
+        const val GRAPHEME_SCAN_LENGTH = 64
     }
 }
 
@@ -281,7 +281,7 @@ class InputConnectionTarget(
         inputConnection()?.getTextAfterCursor(n, 0)?.toString()
 
     private companion object {
-        const val GRAPHEME_SCAN_LENGTH = 32
+        const val GRAPHEME_SCAN_LENGTH = 64
     }
 }
 

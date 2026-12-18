@@ -67,6 +67,18 @@ class ThemeContrastTest {
     }
 
     @Test
+    fun libraryPanelText_meetsWcagContrastInPaperAndGraphite() {
+        listOf(ThemeTokens.paper(), ThemeTokens.systemDefault(isDark = true)).forEach { tokens ->
+            val primaryOnBg = ColorUtils.calculateContrast(tokens.colors.spanelText, tokens.colors.spanelBackground)
+            val secondaryOnBg = ColorUtils.calculateContrast(tokens.colors.spanelSecondaryText, tokens.colors.spanelBackground)
+            val secondaryOnSurface = ColorUtils.calculateContrast(tokens.colors.spanelSecondaryText, tokens.colors.spanelSurface)
+            assertTrue("${tokens.name} spanelText/bg $primaryOnBg >= 4.5", primaryOnBg >= 4.5)
+            assertTrue("${tokens.name} spanelSecondaryText/bg $secondaryOnBg >= 4.5", secondaryOnBg >= 4.5)
+            assertTrue("${tokens.name} spanelSecondaryText/surface $secondaryOnSurface >= 4.5", secondaryOnSurface >= 4.5)
+        }
+    }
+
+    @Test
     fun systemDefaultDarkTheme_usesGraphitePalette() {
         val tokens = ThemeTokens.systemDefault(isDark = true)
 

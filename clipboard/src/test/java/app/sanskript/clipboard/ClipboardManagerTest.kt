@@ -234,4 +234,36 @@ class ClipboardManagerTest {
         assertEquals(ClipType.CODE, ClipboardManager.classifyType("fun main() {\n    val x = 1\n}"))
         assertEquals(ClipType.TEXT, ClipboardManager.classifyType("Just a plain sentence."))
     }
+
+    @Test
+    fun oversizedClipIsRefusedWithoutTruncation() {
+        val manager = ClipboardManager(clock = { 1_000_000L })
+
+        // Over the cap: refused entirely (never silently truncated).
+        assertNull(manager.addClip("x".repeat(ClipboardManager.MAX_CLIP_BYTES + 1)))
+        assertTrue(manager.getClips().isEmpty())
+
+        // Exactly at the cap: accepted (CL01 forbids a tiny fixed cap).
+        val boundary = manager.addClip("x".repeat(ClipboardManager.MAX_CLIP_BYTES))
+        assertNotNull(boundary)
+        assertEquals(1, manager.size())
+
+        // The store round-trips the at-cap clip — the regression this guards:
+        // one oversized record must never make load() reject the whole file.
+        val restored = ClipboardManager()
+        restored.restoreSnapshot(manager.exportSnapshot(), manager.lastKnownTimestampMs())
+        assertEquals(1, restored.size())
+    }
+
+    @Test
+    fun oversizedHtmlPayloadIsDroppedButPlainClipIsKept() {
+        val manager = ClipboardManager(clock = { 1_000_000L })
+        val clip = manager.addClip(
+            "Plain body",
+            htmlText = "<p>" + "y".repeat(ClipboardManager.MAX_CLIP_BYTES + 1) + "</p>"
+        )!!
+
+        assertEquals("Plain body", clip.content)
+        assertNull(clip.htmlText)
+    }
 }

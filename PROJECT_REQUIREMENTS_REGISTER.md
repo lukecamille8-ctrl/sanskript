@@ -24,11 +24,16 @@ Consolidated requirements register for Sanskript™, mapping core product rules 
 - **Hot Input Path**: Zero allocations per frame in hot input paths (`AGENTS.md`).
 - **Testing**: Comprehensive unit, instrumented, and touch-script test coverage (`AGENTS.md`, `docs/07_QA_SECURITY_PLAY.md`).
 
-## Category 5: Dual Universal Library (CR-0011 / ADR-0010; master spec Rev 5)
-- **Exactly Two Libraries**: Characters & Symbols (Unicode-driven text catalogue) and Visuals & Expressions (emoji, later kaomoji/stickers/GIFs) — `KEYBOARD_OS_DUAL_LIBRARY_MASTER_SPEC.md` §0/§3, `LIBRARY_DATA_SCHEMA.md`.
-- **Launch Points**: R8 index 0 (Symbols key) opens Characters & Symbols; R8 index 2 (smiley key) opens Visuals & Expressions — shared in-IME panel, stable height, never an activity (§3, docs/18 §12).
+## Category 5: Dual Universal Library (CR-0011 / ADR-0010, CR-0013 / ADR-0012; master spec Rev 5 & Rev 6)
+- **Exactly Two Libraries**: Characters & Symbols (Unicode-driven text catalogue) and Visuals & Expressions (emoji, later kaomoji/stickers/GIFs) — `KEYBOARD_OS_DUAL_LIBRARY_MASTER_SPEC.md` §0/§3/§66, `LIBRARY_DATA_SCHEMA.md`.
+- **Two Separate Launch Icons**: R8 index 0 (`KeyGlyph.SYMBOL_LIBRARY`) opens Characters & Symbols; R8 index 2 (`KeyGlyph.EMOJI`) opens Visuals & Expressions — two distinct icons that never share an icon (`BottomRowSeparateIconsTest`), shared in-IME panel, stable height, never an activity (§3/§66.1, docs/18 §12).
 - **Official Versioned Data**: characters/emoji generated from pinned UCD 18.0.0 + Unicode Emoji 18.0 + CLDR 49 with SHA-256 verification and reconciliation manifests — never a hand-typed sample list (`CHARACTER_DATA_SOURCES.md`, `tools/unicode_import/sources.lock.json`).
 - **No Silent Drops**: every assigned code point ships or is counted with a reason in the coverage manifest; unrenderable private-use code points are excluded, not faked (§9.4, D-63).
 - **CLDR Search**: names/keywords from CLDR annotations drive offline FTS search; code-point and pasted-glyph queries supported; no cross-library mixing (§8.2/§10.2).
 - **Tap-to-Insert Exactness**: insertion commits the exact payload (multi-code-point sequences intact), records recents only on success, favorites persist per tab; user text is never logged or auto-sent (§6/§7, AGENTS §2).
 - **Honest Statuses**: blocked content (kaomoji H-14, providers H-8) is documented in the registry and `VISUAL_MEDIA_SOURCES_AND_RIGHTS.md`, never mocked.
+
+## Category 6: Backspace Mini Editing Center & Local Clipboard (CR-0012 / ADR-0011, CR-0013)
+- **Backspace Three-Mode State Machine**: tap deletes once, stationary hold repeats with bounded acceleration (active selection deletes once only even when held), hold + upward swipe (`48dp`) reveals floating `Undo`, `Redo`, and `Delete word` menu without unintended deletion (`BackspaceGestureController`, `BackspaceEditingMenu`).
+- **Unicode-Safe & Validated History**: grapheme-cluster-safe deletion (`GraphemeUtils`), validated 50-entry / 10-min `EditingHistoryTracker` ring buffer cleared on field switches and disabled in secure fields, proactive cursor-move pruning via `SanskriptIME.onUpdateSelection`.
+- **Two-Column Local Clipboard**: `ClipboardManager` (250-item unpinned cap, pins, folders, expiry with rollback guard, SHA-256 dedup), `SensitiveContentDetector`, atomic checksummed `ClipboardStore`, `SystemClipboardBridge`, and two-column in-IME panel cards (`ClipboardPanelLayout`: `COLUMN_COUNT = 2`, `TITLE_MAX_LINES = 2`, `BODY_MAX_LINES = 4`).

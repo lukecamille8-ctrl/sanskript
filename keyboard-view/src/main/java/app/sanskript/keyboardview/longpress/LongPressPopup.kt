@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
+import android.os.Build
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -94,10 +95,13 @@ class LongPressPopup(
             isTouchable = false
             isOutsideTouchable = false
             isClippingEnabled = false
-            // Official PopupWindow API (developer.android.com/reference/android/widget/
-            // PopupWindow): forces FLAG_LAYOUT_IN_SCREEN so x/y from getLocationOnScreen
-            // are absolute screen coordinates.
-            setIsLaidOutInScreen(true)
+            // Official PopupWindow API (API 29+): forces FLAG_LAYOUT_IN_SCREEN so x/y
+            // from getLocationOnScreen are absolute screen coordinates. On API 24–28
+            // isClippingEnabled = false allows positioning above the parent IME window
+            // without requiring a hidden/deprecated setter.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                setIsLaidOutInScreen(true)
+            }
             inputMethodMode = PopupWindow.INPUT_METHOD_NOT_NEEDED
             elevation = 16f * density
             if (parentView.windowToken != null) {
@@ -206,6 +210,7 @@ class LongPressPopup(
         }
 
         private val keyTextColorInt = ColorUtils.toArgbInt(tokens.colors.keyText)
+        private val onAccentColorInt = ColorUtils.toArgbInt(tokens.colors.onAccent)
 
         private val containerRect = RectF()
         private val pillRect = RectF()
@@ -263,7 +268,7 @@ class LongPressPopup(
                     canvas.drawRoundRect(pillRect, 10f * density, 10f * density, highlightPaint)
                 }
 
-                textPaint.color = if (isSelected) Color.WHITE else keyTextColorInt
+                textPaint.color = if (isSelected) onAccentColorInt else keyTextColorInt
                 val textSizeSp = if (isSelected) 24f else 20f
                 textPaint.textSize = TypedValue.applyDimension(
                     TypedValue.COMPLEX_UNIT_SP,

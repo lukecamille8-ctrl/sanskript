@@ -38,6 +38,8 @@ class SanskriptIME : InputMethodService() {
     }
     private var destroyed = false
     private var currentSecureField = false
+    private var lastEditorInfo: EditorInfo? = null
+    private var inputViewActive = false
 
     // --- Clipboard (CR-0012, CL01/CL02/CL09): local persistence + system bridge --------
     private val clipboardExecutor = Executors.newSingleThreadExecutor { runnable ->
@@ -87,6 +89,11 @@ class SanskriptIME : InputMethodService() {
                     val view = createRenderer(parsedLayout)
                     inputView = view
                     setInputView(view)
+                    if (inputViewActive) {
+                        applyEditorStateToRenderer(view, lastEditorInfo)
+                    } else {
+                        pushEnterAction(lastEditorInfo)
+                    }
                 }
             }
         }
@@ -105,6 +112,11 @@ class SanskriptIME : InputMethodService() {
         val view = createRenderer(loadedLayout)
         inputView = view
         setInputView(view)
+        if (inputViewActive) {
+            applyEditorStateToRenderer(view, lastEditorInfo)
+        } else {
+            pushEnterAction(lastEditorInfo)
+        }
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
@@ -144,12 +156,38 @@ class SanskriptIME : InputMethodService() {
 
     override fun onStartInput(editorInfo: EditorInfo?, restarting: Boolean) {
         super.onStartInput(editorInfo, restarting)
+        lastEditorInfo = editorInfo
         pushEnterAction(editorInfo)
+    }
+
+    override fun onUpdateSelection(
+        oldSelStart: Int,
+        oldSelEnd: Int,
+        newSelStart: Int,
+        newSelEnd: Int,
+        candidatesStart: Int,
+        candidatesEnd: Int
+    ) {
+        super.onUpdateSelection(
+            oldSelStart,
+            oldSelEnd,
+            newSelStart,
+            newSelEnd,
+            candidatesStart,
+            candidatesEnd
+        )
+        rendererKeyboardView?.onExternalCursorMove()
     }
 
     override fun onStartInputView(editorInfo: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(editorInfo, restarting)
+        lastEditorInfo = editorInfo
+        inputViewActive = true
         val renderer = rendererKeyboardView ?: return
+        applyEditorStateToRenderer(renderer, editorInfo)
+    }
+
+    private fun applyEditorStateToRenderer(renderer: RendererKeyboardView, editorInfo: EditorInfo?) {
         // New field: clear leftover shift state, then honor the field's capitalization
         // requirements (shift spec §4) — email, password, and URI fields never auto-cap.
         renderer.shiftState.reset()
@@ -171,11 +209,13 @@ class SanskriptIME : InputMethodService() {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
+        inputViewActive = false
         stopClipboardCapture()
     }
 
     override fun onFinishInput() {
         super.onFinishInput()
+        inputViewActive = false
         stopClipboardCapture()
     }
 
@@ -231,8 +271,10 @@ class SanskriptIME : InputMethodService() {
         clipboardExecutor.execute {
             try {
                 clipboardStore.save(snapshot, timestamp)
-            } catch (error: IOException) {
-                Log.e(TAG, "Clipboard snapshot could not be persisted", error)
+            } catch (error: Exception) {
+                // The encoder validates sizes (IllegalArgumentException) alongside I/O
+                // failures; log is content-free (ER03 / NoContentInLogs lint rule).
+                Log.e(TAG, "Unable to persist local history store: ${error.javaClass.simpleName}")
             }
         }
     }
@@ -243,7 +285,8 @@ class SanskriptIME : InputMethodService() {
             val snapshot = try {
                 clipboardStore.load()
             } catch (error: RuntimeException) {
-                Log.e(TAG, "Clipboard snapshot could not be read", error)
+                // Content-free log only (ER03 / NoContentInLogs lint rule).
+                Log.e(TAG, "Unable to read local history store: ${error.javaClass.simpleName}")
                 return@execute
             }
             mainHandler.post {

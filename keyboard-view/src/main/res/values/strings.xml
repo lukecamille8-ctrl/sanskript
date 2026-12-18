@@ -31,5 +31,30 @@
     <string name="clipboard_unpin">Unpin clip</string>
     <string name="clipboard_delete">Delete clip</string>
     <string name="clipboard_paste">Paste clip</string>
-    <string name="clipboard_meta_format">%1$s · %2$d chars · %3$d words</string>
+    <string name="clipboard_meta_format">%1$s · %2$s · %3$s</string>
+    <plurals name="clipboard_char_count">
+        <item quantity="one">%1$d char</item>
+        <item quantity="other">%1$d chars</item>
+    </plurals>
+    <plurals name="clipboard_word_count">
+        <item quantity="one">%1$d word</item>
+        <item quantity="other">%1$d words</item>
+    </plurals>
+    <string name="library_tab_characters">Characters &amp; Symbols</string>
+    <string name="library_tab_visuals">Visuals &amp; Expressions</string>
+    <string name="library_chip_recent">Recent</string>
+    <string name="library_chip_favorites">Favorites</string>
+    <string name="library_search_characters">Search chars</string>
+    <string name="library_search_visuals">Search emoji</string>
+    <string name="library_empty_recent">Your recently inserted items will appear here.</string>
+    <string name="library_empty_favorites">Save characters or expressions to reach them quickly.</string>
+    <string name="library_empty_no_results_characters">No matching characters. Try a name, symbol, script or code point.</string>
+    <string name="library_empty_no_results_visuals">No matching emoji. Try another keyword or browse categories.</string>
+    <string name="library_empty_default">Nothing here yet — pick a category above.</string>
+    <string name="library_empty_loading">Loading…</string>
+    <string name="library_inserted">Inserted</string>
+    <string name="library_action_insert">Insert</string>
+    <string name="library_action_copy">Copy</string>
+    <string name="library_action_favorite">Favorite</string>
+    <string name="library_action_unfavorite">Unfavorite</string>
 </resources>

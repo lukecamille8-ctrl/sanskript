@@ -218,11 +218,10 @@ object LibraryPanelLayout {
 
     data class DetailButtons(val left: Float, val right: Float, val top: Float, val height: Float)
 
-    /** Action button rects inside the detail sheet (three equal buttons). */
+    /** Action button rects inside the detail sheet (three equal 48dp-tall buttons, Rev 6 §74.1). */
     fun detailButtonRects(width: Float, panelHeight: Float): List<DetailButtons> {
-        val top = panelHeight - DETAIL_HEIGHT + 96f
-        val buttonTop = top
-        val buttonHeight = 36f
+        val buttonTop = panelHeight - DETAIL_HEIGHT + 94f
+        val buttonHeight = 48f
         val margin = 8f
         val buttonWidth = (width - 4 * margin) / 3f
         return (0 until 3).map { index ->

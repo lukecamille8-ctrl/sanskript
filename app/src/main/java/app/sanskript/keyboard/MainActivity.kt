@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
+import android.util.TypedValue
 import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
@@ -75,6 +76,14 @@ class MainActivity : ComponentActivity() {
         refreshClipboardCount()
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            updateKeyboardStatus()
+            refreshClipboardCount()
+        }
+    }
+
     override fun onDestroy() {
         featureExecutor.shutdownNow()
         super.onDestroy()
@@ -114,12 +123,15 @@ class MainActivity : ComponentActivity() {
         val nameView = TextView(this).apply {
             text = name
             textSize = 15f
-            setTextColor(getColor(android.R.color.primary_text_light))
+            val typed = TypedValue()
+            if (theme.resolveAttribute(android.R.attr.textColorPrimary, typed, true)) {
+                setTextColor(getColor(typed.resourceId))
+            }
         }
         val statusView = TextView(this).apply {
             text = getString(R.string.feature_status_active)
             textSize = 12f
-            setTextColor(0xFF2E7D32.toInt())
+            setTextColor(getColor(R.color.feature_status_active))
         }
         val detailView = TextView(this).apply {
             text = detail
@@ -152,7 +164,7 @@ class MainActivity : ComponentActivity() {
             runOnUiThread {
                 if (!::clipboardDetailText.isInitialized) return@runOnUiThread
                 clipboardDetailText.text = if (count > 0) {
-                    getString(R.string.feature_clipboard_detail_count, count)
+                    resources.getQuantityString(R.plurals.feature_clipboard_detail_count, count, count)
                 } else {
                     getString(R.string.feature_clipboard_detail_empty)
                 }

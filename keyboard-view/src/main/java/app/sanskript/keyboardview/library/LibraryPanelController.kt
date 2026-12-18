@@ -154,6 +154,10 @@ class LibraryPanelController(
     fun isFavorite(item: LibraryItem): Boolean =
         storeProvider()?.isFavorite(state.activeTab, item.stableId) ?: false
 
+    /** True when the active library tab has at least one recorded recent item. */
+    fun hasRecents(): Boolean =
+        storeProvider()?.recents(state.activeTab).orEmpty().isNotEmpty()
+
     /** Loads the next page when the grid scroll nears the end. */
     fun loadMoreIfNeeded(scrollPx: Float, viewportHeightPx: Float) {
         if (!hasMoreResults || loadingPage || state.query.isNotBlank()) return
