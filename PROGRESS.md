@@ -19,7 +19,7 @@
 - **Open Blockers**: Human setup actions (`H-1` through `H-20`, `AUTH-H-1` through `AUTH-H-10`); H-13 broader device/accessibility matrix; H-14 kaomoji dataset license review only (SY03 — Unicode/CLDR data for SY01/SY02 was verified as freely redistributable on 2026-12-16); H-22 latest APK install pending after prior MIUI cancellation on both supported install paths.
 
 ## Current session plan
-- Item: CR-0011 / ADR-0010 — implement the dual Universal Library per `KEYBOARD_OS_DUAL_LIBRARY_MASTER_SPEC.md` (Rev 5): `:symbols` data layer, `keyboard-view` panel (state/layout/controller), KeyboardView integration, pinned Unicode 18/CLDR 49 data pipeline, spec §15 deliverable docs, registry/ledger updates.
+- Item: CR-0013 landed 2026-12-19 (see section below). Next: H-22 device install (Xiaomi 9TRK854H9HRCT4R4 is attached; MIUI install approval needed), then H-13 matrix; CR-0014/library Rev-5 onboarding and remaining TB01 routes are queued. — implement the dual Universal Library per `KEYBOARD_OS_DUAL_LIBRARY_MASTER_SPEC.md` (Rev 5): `:symbols` data layer, `keyboard-view` panel (state/layout/controller), KeyboardView integration, pinned Unicode 18/CLDR 49 data pipeline, spec §15 deliverable docs, registry/ledger updates.
 - Files: `symbols/src/main/java/app/sanskript/symbols/*`, `keyboard-view/src/main/java/app/sanskript/keyboardview/library/*`, `KeyboardView.kt`, `SanskriptIME.kt`, `tools/unicode_import/*`, `docs/CHANGE_REQUESTS/CR-0011-*.md`, `docs/DECISIONS/ADR-0010-*.md`, the five §15 deliverable docs, `docs/02`, `docs/09`, `docs/24`, `docs/CHANGELOG.md`, `docs/LICENSES.md`, `PROGRESS.md`, `PROJECT_DOCUMENTATION_INDEX.md`, `PROJECT_REQUIREMENTS_REGISTER.md`.
 - Verification: `:symbols:test`, `:keyboard-view:testDebugUnitTest`, module lint, `:app:assembleDebug`, `python tools/verify_project.py --skip-gradle`, `python tools/verify_pack.py`. Device pass deferred to H-22/H-13.
 - Commit: `abc18e9` (CR-0011); `9acc1bc` (CR-0010 dispatcher extraction)
@@ -76,3 +76,28 @@ CR-0012 landed on `master` in `56c3d8c` (`9d6c0ab`, `cfb1a2e`); CR-0013 fixes, 2
 - **Registry delta**: SY01 not_started→implemented; SY02 not_started→implemented; SY05/SY07 not_started→in_progress; SY06 not_started→implemented; L04 not_started→implemented; SY03/SY08 → blocked (H-14/H-8); K05 note updated. Counts: implemented +5, in_progress +2, blocked +2.
 - **Next slice**: device verification pass (H-22 install, then H-13 matrix incl. TalkBack/RTL/font-scale); then Rev-5 onboarding flow (spec §59–§63) as its own CR.
 - **Commit**: `abc18e9` (CR-0011, branch `codex/g22-touch-script-matrix`; CR-0010 dispatcher landed separately as `9acc1bc`).
+
+## CR-0013 — Rev 6 alignment, clipboard hardening & compliance docs (landed 2026-12-19)
+
+### Commits (branch codex/cr0013-rev6-alignment, merged --no-ff into master as 9420055, pushed to origin/master)
+-  4668ac — feat(ui,library,clipboard): dual-library Rev 6 alignment, 2-column clipboard, editing-center hardening (CR-0012/CR-0013)
+- e9fe468 — fix(clipboard,library,docs): CR-0013 review hardening
+- 9420055 — Merge branch 'codex/cr0013-rev6-alignment' (CR-0013)
+
+### Implemented
+- **Insertion feedback split (Rev 6 §69.5/§73.2):** grid-cell inserts confirm with pressed-state + light haptic only; the quiet 1200 ms Inserted pill now renders only for detail-sheet Insert, anchored to the detail sheet in the free band between the code-point line and the action buttons (never over grid cells or controls). All insert paths emit KEYBOARD_TAP haptic.
+- **Clipboard hardening:** clips > 1 MB UTF-8 are refused at capture (oversized HTML payloads are dropped while the plain clip is kept) so a single oversized clip can no longer make ClipboardStore.load() reject the whole history (pins included); SanskriptIME persistence catch widened IOException → Exception.
+- **Clip-card rendering:** per-frame ClipboardPanelLayout.WrapMemo for title/body wrapping (no O(n) re-wrap per redraw during scroll).
+- **Companion app:** status-active green moved from hard-coded  xFF2E7D32 to R.color.feature_status_active.
+- **Docs/compliance:** new docs/PRIVACY_DATA_MAP.md (PF09 partial — persisted stores, logging policy, auto-backup analysis with owner 2026-12-18 decision recorded); CR-0012/CR-0013 gained §22 change-management records (risks, rollback, Given/When/Then acceptance criteria); docs/15_ACCEPTANCE_CRITERIA.md capacity corrected to 250; pill wording synced across wireflows/state-matrix/checklist/changelog/D-67; docs/PRIVACY_DATA_MAP.md indexed in PROJECT_DOCUMENTATION_INDEX.md and registry ledger (PF09 line); changelog review-hardening entry.
+
+### Verified (host, this machine)
+- python tools/verify_project.py — 495 tests, 0 violations; registry 490 rows.
+- python tools/verify_pack.py — 617/617 IDs traced, 0 errors.
+- :app:assembleDebug + :app:assembleRelease OK; :keyboard-view:lint + :app:lint report 0 error-severity findings (lintVitalRelease skipped by config; lint-rules vendor warning pre-existing).
+- Device: **not verified** — H-13/H-22 remain open. A device (9TRK854H9HRCT4R4) was attached but no install was attempted this session (MIUI install pending owner action).
+
+### Notes / open items
+- .vscode/ and .zcode/ remain untracked by design (agent tooling, not product).
+- Owner decision 2026-12-18: clipboard/library stores stay in Android auto-backup despite the plaintext-at-rest tension with docs/03_ARCHITECTURE.md; recorded in docs/PRIVACY_DATA_MAP.md §5 — flagged for future revisit, not changed.
+- PF09 remains partial: PLATFORM_LIMITATIONS.md, ROADMAP.md, SECURITY.md, QA_PLAN.md still missing.
